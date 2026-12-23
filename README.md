@@ -15,6 +15,7 @@ https://claude.ai/artifact/5dRAGcbGexYMMn1sqwSnuy)
 | `index.html` | The whole game: projection, map interaction, scoring, daily selection, screens. No build step, no framework. |
 | `sat/` | NASA Blue Marble satellite imagery as a three-level tile pyramid, Web Mercator. `world.jpg` (2048², 400 KB) always loads; `m/` (4×4) and `f/` (8×8) tiles load only for the part of the world you zoom into. 23 MB in total, a fraction of it per visit. |
 | `coastline.js` | Coastlines only — one merged landmass, no country borders — as SVG paths in a 1000×1000 unit space (`window.COASTLINE`). Drawn faintly over the imagery so edges stay crisp when the photography goes soft. |
+| `serve.py` | The local server used for playing: static files plus a no-cache header. |
 | `places.json` | 306 places: 191 capitals + 115 landmarks, each with coordinates, difficulty tier and a clue. |
 
 ## Playing it on this machine
@@ -23,8 +24,15 @@ Double-click **`open-pinpoint.command`**. It starts a local server in this folde
 game in your browser, and keeps running until you close the Terminal window. **`play-pinpoint.html`**
 is a bookmarkable shortcut: open it and it jumps to the running game, or tells you how to start it.
 
-By hand it is just `python3 -m http.server 8777` in this folder, then <http://localhost:8777>.
+By hand it is `python3 serve.py` in this folder, then <http://localhost:8777>.
 (There is also a `.claude/launch.json` for the Claude Code browser pane.)
+
+**Use `serve.py`, not `python3 -m http.server`.** The stock server sends no cache headers, so
+browsers apply heuristic caching and will happily keep showing you an old `index.html` — with its
+old data files — long after you have rebuilt. `serve.py` adds `Cache-Control: no-cache`, which
+costs nothing: unchanged files still answer `304 Not Modified` and are not re-downloaded.
+For the same reason the launcher will not reuse a server that lacks that header; it leaves the
+old one alone and takes the next free port.
 
 The game cannot run straight from a `file://` page: it loads `places.json`, `coastline.js` and
 the imagery tiles with `fetch()`, which browsers refuse to do for local files. Hence the small server.
