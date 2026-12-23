@@ -836,13 +836,21 @@ function collapsible() {
 }
 
 /* ---------- asking ---------- */
+// Every capital's clue opens with "Capital of <country>, ". The card shows the
+// country, so that part is dropped rather than read twice.
+function clueText(place) {
+  const pre = `Capital of ${place.c}, `;
+  return place.h.startsWith(pre)
+    ? place.h.slice(pre.length).replace(/^./, c => c.toUpperCase())
+    : place.h;
+}
 function drawPrompt(place) {
   const showClue = place.t === 3 || G.clue[G.round];
   card.innerHTML = `
     <div class="prompt-label">Where is</div>
     <div class="prompt-name">${esc(place.n)}</div>
-    <div class="prompt-hint">${place.k === 'capital' ? 'Capital city' : 'Landmark'}</div>
-    ${showClue ? `<div class="prompt-clue">${esc(place.h)}</div>` : ''}
+    <div class="prompt-hint">${place.k === 'capital' ? 'Capital city' : 'Landmark'} &middot; ${esc(place.c)}</div>
+    ${showClue ? `<div class="prompt-clue">${esc(clueText(place))}</div>` : ''}
     <button id="gobtn" ${pendingGuess ? '' : 'disabled'}>Confirm guess</button>
     ${showClue ? '' : `<button class="btn-quiet" id="cluebtn">Show a clue (&minus;${CLUE_COST} points)</button>`}
     <div class="prompt-help">${pendingGuess ? 'Move the pin by clicking again, then confirm.' : 'Click the map to choose a location.'}</div>`;
@@ -858,7 +866,7 @@ function drawResult(place, guess) {
     : `${kmText(guess.km)} km away${area && guess.km < 100 ? ' from its edge' : ''}`;
   const bits = [];
   if (place.pop) bits.push(`&#128101; ${fmtNum(place.pop)} people`);
-  bits.push(`&#128205; ${esc(place.c)}`);
+  if (!place.pop) bits.push(`&#128205; ${esc(place.c)}`);
   card.innerHTML = `
     <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
     <div class="result-name">${esc(place.n)}</div>
