@@ -15,14 +15,12 @@ export async function onRequestPost({ request, env }) {
 
   const day = body.day;
   const pid = playerId(body.playerId);
-  const first = cleanName(body.firstName);
-  const last = cleanName(body.lastName);
+  const name = cleanName(body.name);
 
   if (!isDayKey(day)) return bad('bad day');
   if (!dayIsCurrent(day)) return bad("that day's board is closed");
   if (!pid) return bad('bad player id');
-  if (!first) return bad('a first name is needed');
-  if (!last) return bad('a surname is needed');
+  if (!name) return bad('a name is needed');
   if (!Array.isArray(body.guesses) || body.guesses.length !== 5) return bad('five guesses expected');
 
   const guesses = body.guesses.map(g => ({
@@ -41,7 +39,7 @@ export async function onRequestPost({ request, env }) {
   let out;
   try {
     out = await sb.rpc('submit_entry', {
-      p_day: day, p_player: pid, p_first: first, p_last: last,
+      p_day: day, p_player: pid, p_name: name,
       p_country: country, p_score: result.total, p_avg_km: result.avgKm
     });
   } catch (e) {

@@ -91,7 +91,6 @@ moved out of `index.html` in the first place. A score on the board is one the se
 |---|---|
 | `POST /api/submit` | Scores the five pins and records the day. One entry per player per day; replaying can only improve a score, never lower it. |
 | `GET /api/board` | The day's standings: `scope=world`, `scope=country`, or `scope=group&code=…`. |
-| `GET /api/countries` | The country league, `day` or `range=all`. A country is ranked only once 3 of its players have entered (5 all-time), so one sharp-eyed person cannot carry a nation. |
 | `POST /api/group` | `create`, `join` or `leave`. A group is a six-character code you pass around — no invitations, nothing to administer. Codes skip vowels and `0/O/1/I` so they cannot spell anything or be misheard. |
 
 A player is a random id kept in `localStorage`, not an account. The country comes from

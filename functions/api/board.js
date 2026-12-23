@@ -34,7 +34,7 @@ export async function onRequestGet({ request, env }) {
 
   const rows = (out.rows || []).map((r, i) => ({
     rank: i + 1,
-    first: r.first, last: r.last, country: r.country,
+    name: r.name, country: r.country,
     score: r.score, avgKm: r.avg_km, you: !!r.you
   }));
   return json({ day, scope, country, code, rows, you: out.you, players: out.players });

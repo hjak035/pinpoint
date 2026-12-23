@@ -795,7 +795,6 @@ function renderPanel() {
   if (cardMode === 'enter')   return drawEnter();
   if (cardMode === 'board')   return drawBoard();
   if (cardMode === 'groups')  return drawGroups();
-  if (cardMode === 'nations') return drawNations();
   if (cardMode === 'invite')  return drawInvite();
   if (revealed && guess)     return drawResult(place, guess);
   drawPrompt(place);
@@ -1007,8 +1006,6 @@ let boardCode = null;           // which group the group tab is showing
 let boardData = null;           // the last answer, or null while loading
 let boardError = null;
 let myGroups = [];
-let nationRange = 'day';
-let nationData = null;
 let lastCountry = null;         // what the edge says, so the country tab has a flag
 
 const regionNames = (() => {
@@ -1041,20 +1038,19 @@ async function api(path, init) {
   return data;
 }
 
-async function submitScore(first, last) {
+async function submitScore(name) {
   const out = await api('/api/submit', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       day: G.date,
       playerId: playerId(),
-      firstName: first,
-      lastName: last,
+      name,
       guesses: G.guesses.map((g, i) => ({ lat: g.lat, lon: g.lon, clue: !!G.clue[i] }))
     })
   });
   const db = load();
-  db.name = { first, last };
+  db.name = name;
   db.entries = db.entries || {};
   db.entries[G.date] = { rank: out.rank, score: out.score, players: out.players, country: out.country };
   save(db);
@@ -1086,17 +1082,6 @@ async function loadGroups() {
     myGroups = out.groups || [];
     if (!boardCode && myGroups.length) boardCode = myGroups[0].code;
   } catch (e) { /* the group tab says so itself */ }
-}
-
-async function loadNations() {
-  nationData = null;
-  const q = new URLSearchParams(nationRange === 'all' ? { range: 'all' } : { day: G.date });
-  try {
-    nationData = await api('/api/countries?' + q);
-  } catch (e) {
-    nationData = { error: e.message };
-  }
-  if (cardMode === 'nations') renderPanel();
 }
 
 /* ---------- inviting people to a group ---------- */
@@ -1177,7 +1162,7 @@ function drawInvite() {
 // or at the end of the day. Back goes wherever the player came from.
 let boardReturn = null;
 function openBoard() {
-  if (cardMode !== 'board' && cardMode !== 'groups' && cardMode !== 'nations' && cardMode !== 'enter') {
+  if (cardMode !== 'board' && cardMode !== 'groups' && cardMode !== 'enter') {
     boardReturn = cardMode;
   }
   setMode('board');
@@ -1194,15 +1179,15 @@ function leaveBoard() {
 /* ---------- the entry form ---------- */
 function drawEnter() {
   const db = load();
-  const n = db.name || {};
+  // Names used to be kept as { first, last }; fold an old one into the single field.
+  const n = typeof db.name === 'string' ? db.name
+    : db.name ? [db.name.first, db.name.last].filter(Boolean).join(' ') : '';
   card.innerHTML = `
     <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
     <h2>Enter today's board</h2>
     <p class="about-body">Today's score under your name, next to everyone else playing.</p>
-    <input class="field" id="fn" placeholder="First name" maxlength="24"
-           autocomplete="given-name" value="${esc(n.first || '')}">
-    <input class="field" id="ln" placeholder="Surname" maxlength="24"
-           autocomplete="family-name" value="${esc(n.last || '')}">
+    <input class="field" id="nm" placeholder="Your name" maxlength="32"
+           autocomplete="name" value="${esc(n)}">
     <div class="lb-note">Shown to everyone: your name, your score and the flag of the country
       you are playing from. Nothing else is kept &mdash; no email, no address, no account.</div>
     <div class="err" id="enter-err"></div>
@@ -1210,12 +1195,12 @@ function drawEnter() {
     <button class="btn-quiet" id="enter-back">Not today</button>`;
   const go = $('enter-go');
   const send = async () => {
-    const first = $('fn').value.trim(), last = $('ln').value.trim();
+    const name = $('nm').value.trim();
     const err = $('enter-err');
-    if (!first || !last) { err.textContent = 'Both a first name and a surname, please.'; return; }
+    if (!name) { err.textContent = 'A name, please \u2014 whatever you want to be called.'; return; }
     err.textContent = ''; go.disabled = true; go.textContent = 'Sending\u2026';
     try {
-      const out = await submitScore(first, last);
+      const out = await submitScore(name);
       toast(`You are #${fmtNum(out.rank)} of ${fmtNum(out.players)} today`);
       boardScope = 'world';
       setMode('board'); loadBoard(); loadGroups();
@@ -1225,7 +1210,7 @@ function drawEnter() {
     }
   };
   go.onclick = send;
-  $('ln').onkeydown = e => { if (e.key === 'Enter') send(); };
+  $('nm').onkeydown = e => { if (e.key === 'Enter') send(); };
   $('enter-back').onclick = () => { setMode('board'); loadBoard(); };
   collapsible();
 }
@@ -1237,7 +1222,7 @@ function boardRows(rows) {
     <li class="${r.you ? 'you' : ''}">
       <span class="lb-rank">${r.rank}</span>
       <span class="lb-flag" title="${esc(countryName(r.country))}">${flagOf(r.country)}</span>
-      <span class="lb-name">${esc(r.first)} ${esc(r.last)}</span>
+      <span class="lb-name">${esc(r.name)}</span>
       <span class="lb-score">${fmtNum(r.score)}</span>
     </li>`).join('')}</ol>`;
 }
@@ -1284,7 +1269,6 @@ function drawBoard() {
       : G.done ? '<div class="lb-you">You are not on today\u2019s board yet.</div>'
       : `<div class="lb-you">Play today&rsquo;s five and you can put your score up here.</div>`}
     ${entry || !G.done ? '' : '<button id="go-enter">Enter the leaderboard</button>'}
-    <button class="btn-sub" id="go-nations">How the countries compare</button>
     <button class="btn-quiet" id="lb-back">${backTo === 'final' ? 'Back to your score'
       : backTo === 'intro' ? 'Back to the start' : 'Back to the map'}</button>`;
 
@@ -1300,7 +1284,6 @@ function drawBoard() {
   if ($('go-groups')) $('go-groups').onclick = () => setMode('groups');
   if ($('go-enter')) $('go-enter').onclick = () => setMode('enter');
   if ($('retry')) $('retry').onclick = () => { renderPanel(); loadBoard(); };
-  $('go-nations').onclick = () => { setMode('nations'); loadNations(); };
   $('lb-back').onclick = leaveBoard;
   collapsible();
 }
@@ -1384,43 +1367,6 @@ function drawGroups() {
     } catch (e) { err.textContent = e.message; b.disabled = false; }
   });
   $('g-back').onclick = () => { setMode('board'); loadBoard(); };
-  collapsible();
-}
-
-/* ---------- how the countries compare ---------- */
-function drawNations() {
-  card.classList.add('scroll');
-  let body;
-  if (!nationData) body = '<div class="lb-empty">Loading\u2026</div>';
-  else if (nationData.error) body = `<div class="err">${esc(nationData.error)}</div>`;
-  else if (!nationData.countries.length) {
-    const few = nationData.tooFew ? nationData.tooFew.length : 0;
-    body = `<div class="lb-empty">No country has ${nationData.minPlayers} players on the board yet${few ? `, though ${few} ${few === 1 ? 'has' : 'have'} made a start` : ''}.</div>`;
-  } else {
-    body = `<ol class="lb-list">${nationData.countries.map(c => `
-      <li>
-        <span class="lb-rank">${c.rank}</span>
-        <span class="lb-flag">${flagOf(c.country)}</span>
-        <span class="lb-name">${esc(countryName(c.country))}<br><span class="lb-sub">${c.players} player${c.players === 1 ? '' : 's'} &middot; ${fmtNum(c.avgKm)} km off</span></span>
-        <span class="lb-score">${fmtNum(c.avgScore)}</span>
-      </li>`).join('')}</ol>`;
-  }
-  card.innerHTML = `
-    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
-    <h2>Country league</h2>
-    <div class="prompt-help" style="text-align:center">Average score per player</div>
-    <div class="lb-tabs">
-      <button data-r="day" class="${nationRange === 'day' ? 'on' : ''}">Today</button>
-      <button data-r="all" class="${nationRange === 'all' ? 'on' : ''}">All time</button>
-    </div>
-    ${body}
-    <div class="lb-note">A country is ranked once ${nationData ? nationData.minPlayers : 3} of its players
-      have entered, so one sharp-eyed person cannot carry a nation.</div>
-    <button class="btn-quiet" id="n-back">Back to the leaderboard</button>`;
-  card.querySelectorAll('.lb-tabs button').forEach(b => b.onclick = () => {
-    nationRange = b.dataset.r; renderPanel(); loadNations();
-  });
-  $('n-back').onclick = () => { setMode('board'); loadBoard(); };
   collapsible();
 }
 

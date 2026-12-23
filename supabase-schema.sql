@@ -7,8 +7,7 @@ create table if not exists entries (
   id         bigserial primary key,
   day        date        not null,
   player_id  text        not null,         -- random id the browser keeps, not an account
-  first_name text        not null,
-  last_name  text        not null,
+  name       text        not null,
   country    text,                         -- ISO-3166 alpha-2
   score      int         not null,
   avg_km     real,
@@ -41,16 +40,15 @@ alter table group_members enable row level security;
 
 -- Put a day on the board. Replaying can only improve a score, never lower it.
 create or replace function submit_entry(
-  p_day date, p_player text, p_first text, p_last text,
+  p_day date, p_player text, p_name text,
   p_country text, p_score int, p_avg_km real
 ) returns json language plpgsql as $$
 declare v_score int; v_rank bigint; v_players bigint;
 begin
-  insert into entries (day, player_id, first_name, last_name, country, score, avg_km)
-  values (p_day, p_player, p_first, p_last, p_country, p_score, p_avg_km)
+  insert into entries (day, player_id, name, country, score, avg_km)
+  values (p_day, p_player, p_name, p_country, p_score, p_avg_km)
   on conflict (day, player_id) do update set
-    first_name = excluded.first_name,
-    last_name  = excluded.last_name,
+    name       = excluded.name,
     country    = excluded.country,
     avg_km     = case when excluded.score > entries.score then excluded.avg_km else entries.avg_km end,
     score      = greatest(entries.score, excluded.score);
@@ -71,7 +69,7 @@ begin
   select coalesce(json_agg(r order by r.score desc, r.avg_km asc nulls last), '[]'::json)
     into v_rows
   from (
-    select e.first_name as first, e.last_name as last, e.country,
+    select e.name, e.country,
            e.score, e.avg_km, (p_player is not null and e.player_id = p_player) as you
     from entries e
     where e.day = p_day
@@ -94,25 +92,6 @@ begin
 
   select count(*) into v_players from entries where day = p_day;
   return json_build_object('rows', v_rows, 'you', v_you, 'players', v_players);
-end $$;
-
--- How the countries compare, for one day or over all time.
-create or replace function country_stats(p_day date default null)
-returns json language plpgsql as $$
-declare v json;
-begin
-  select coalesce(json_agg(c order by c."avgScore" desc, c.players desc), '[]'::json) into v
-  from (
-    select country,
-           count(*)::int           as players,
-           round(avg(score))::int  as "avgScore",
-           max(score)::int         as best,
-           round(avg(avg_km))::int as "avgKm"
-    from entries
-    where country is not null and (p_day is null or day = p_day)
-    group by country
-  ) c;
-  return v;
 end $$;
 
 -- The groups a browser belongs to, with how many have joined each.
