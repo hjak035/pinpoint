@@ -37,6 +37,16 @@ old one alone and takes the next free port.
 The game cannot run straight from a `file://` page: it loads `places.json`, `coastline.js` and
 the imagery tiles with `fetch()`, which browsers refuse to do for local files. Hence the small server.
 
+## The look
+
+The interface follows [polderprikker.nl](https://polderprikker.nl): light theme, a full-bleed map with a
+translucent top bar, and one white floating card at the bottom that carries every state — intro, question,
+result, final score, about. Colours, radii, shadows and the type scale are taken from its stylesheet, and
+the result card collapses by its tab the same way. Two deliberate differences: the question shows only
+*Capital city* or *Landmark*, never the country, since on a world map that would give the answer away and
+make the clue pointless; and there is a third map button that returns you to the whole world, which the
+original does not need because its map cannot leave the Netherlands.
+
 ## The map
 
 Two sources of satellite imagery, both plain `{z}/{x}/{y}` web-map tiles, drawn by the same

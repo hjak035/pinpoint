@@ -9,149 +9,145 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{
-  --ocean-1:#040a14; --ocean-2:#07101d;
-  --space:#02060d;
-  --panel:#13202c; --panel-2:#182939; --line:#263c50;
-  --ink:#eef3f8; --ink-dim:#93a7bb;
-  --amber:#f4a259; --mint:#44d7a8; --red:#ef6461; --gold:#ffd166;
-  --radius:14px;
-}
+/* Styling follows polderprikker.nl: light, full-bleed map, one floating card.
+   Values (colours, radii, shadows, type scale) are taken from its stylesheet. */
 *{box-sizing:border-box}
-html,body{height:100%}
-body{
-  margin:0; background:var(--ocean-1); color:var(--ink);
-  font-family:'IBM Plex Sans',system-ui,-apple-system,Segoe UI,sans-serif;
-  -webkit-font-smoothing:antialiased; overflow:hidden;
+html,body{margin:0;padding:0;height:100%;width:100%;overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#1c1c1e;
+  -webkit-text-size-adjust:100%}
+#mapwrap{position:absolute;inset:0;background:#cfd8dc;overflow:hidden;touch-action:none;cursor:crosshair}
+#map{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+#topbar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;
+  padding:10px 16px;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);z-index:1000;
+  border-bottom:1px solid rgba(0,0,0,.08)}
+.brand{margin:0;font-weight:700;font-size:18px;letter-spacing:-.2px;color:inherit;text-decoration:none}
+.round-info{display:flex;align-items:center;gap:16px;font-variant-numeric:tabular-nums}
+#total-label{font-weight:600}
+.over-link{color:#6e6e73;text-decoration:none;font-size:14px;font-weight:600;cursor:pointer}
+.over-link:hover{color:#1c1c1e}
+
+#zoomctl{position:absolute;top:56px;right:10px;z-index:900;display:flex;flex-direction:column;
+  border-radius:4px;overflow:hidden;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+#zoomctl button{width:30px;height:30px;margin:0;padding:0;border:0;border-bottom:1px solid #ccc;background:#fff;
+  color:#333;font-size:18px;line-height:30px;font-weight:400;cursor:pointer;display:block;text-align:center}
+#zoomctl button:last-child{border-bottom:0;font-size:13px}
+#zoomctl button:hover{background:#f4f4f4}
+.attrib{position:absolute;right:0;bottom:0;z-index:800;background:rgba(255,255,255,.8);
+  padding:0 5px;font-size:11px;line-height:1.5;color:#333}
+
+.card{position:absolute;left:50%;transform:translateX(-50%);bottom:20px;width:min(420px,100% - 24px);
+  background:#fff;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18),0 2px 6px rgba(0,0,0,.06);
+  padding:16px;z-index:1000;overflow:visible;transition:padding .15s}
+.card.scroll{max-height:calc(100% - 76px);overflow-y:auto}
+.card.hidden{display:none}
+.card.collapsed{padding:10px 14px;cursor:pointer}
+
+.intro-title{margin:0;font-size:20px;font-weight:800}
+.intro-text{margin:8px 0 0;font-size:14px;line-height:1.5;color:#3a3a3c}
+.intro-tip{color:#6a6a6e;font-size:13px}
+
+.prompt-label{font-size:13px;color:#6e6e73;text-transform:uppercase;letter-spacing:.5px}
+.prompt-name{font-size:22px;font-weight:700;margin-top:4px}
+.prompt-hint{font-size:14px;color:#6e6e73;margin-top:2px;min-height:1em}
+.prompt-clue{font-size:14px;line-height:1.45;color:#3a3a3c;margin-top:8px;padding:10px 12px;
+  background:#f4f6fb;border-radius:8px}
+.prompt-help{font-size:12px;color:#8e8e93;margin-top:8px}
+
+button{margin-top:12px;width:100%;padding:12px 16px;border-radius:10px;border:0;background:#1c1c1e;color:#fff;
+  font-size:15px;font-weight:600;cursor:pointer;font-family:inherit;transition:background .15s,opacity .15s}
+button:disabled{background:#c7c7cc;cursor:not-allowed}
+button:hover:not(:disabled){background:#2c2c2e}
+.btn-sub{background:#21468b}
+.btn-sub:hover:not(:disabled){background:#2d5aae}
+.btn-quiet{background:none;color:#6e6e73;font-weight:500;text-decoration:underline;width:auto;
+  display:block;margin:2px auto 0;padding:2px 4px;font-size:13px}
+.btn-quiet:hover:not(:disabled){background:none;color:#21468b}
+.btn-row{display:flex;gap:8px}
+.btn-row button{flex:1}
+
+.card-toggle{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);display:flex;align-items:center;
+  justify-content:center;width:48px;height:16px;margin:0;padding:0;border-radius:8px 8px 0 0;background:#fff;
+  color:#3a3a3c;box-shadow:0 -4px 8px rgba(0,0,0,.08);z-index:1}
+.card-toggle::before{content:"";position:absolute;inset:-12px -8px 0}
+.card-toggle:hover:not(:disabled){background:#fff;color:#1c1c1e}
+.card-toggle svg{width:14px;height:14px;transition:transform .15s}
+.card.collapsed .card-toggle svg{transform:rotate(180deg)}
+
+.result-name{font-size:18px;font-weight:700}
+.result-distance{color:#6e6e73;margin-top:4px}
+.result-score{font-size:26px;font-weight:700;color:#1c1c1e;margin-top:8px}
+.result-meta{font-size:13px;color:#6e6e73;margin-top:6px;min-height:1em}
+.result-note{font-size:14px;line-height:1.4;color:#3a3a3c;margin-top:8px}
+.card.collapsed .result-distance,.card.collapsed .result-meta,.card.collapsed .result-note,
+.card.collapsed button:not(.card-toggle),.card.collapsed .final-rest{display:none}
+.card.collapsed .result-name,.card.collapsed .result-score{display:inline;margin:0 8px 0 0;font-size:15px}
+.card.collapsed h2{display:inline;margin:0 10px 0 0;font-size:17px}
+.card.collapsed .final-total{display:inline;margin:0;font-size:20px}
+
+h2{margin:0 0 4px;font-size:22px;line-height:1.3}
+.final-total{font-size:32px;font-weight:800;margin:8px 0 4px}
+.final-date{font-size:13px;color:#6e6e73}
+.final-streak{font-size:15px;font-weight:600;color:#d97706;margin:0 0 12px}
+.final-teaser{font-size:14px;font-weight:600;color:#21468b;margin:0 0 12px}
+#final-breakdown{padding-left:0;margin:12px 0 0;list-style:none}
+#final-breakdown li{padding:1px 0}
+#final-breakdown .breakdown-row{display:flex;align-items:center;gap:10px;padding:4px 8px;border-radius:8px}
+#final-breakdown .sq{flex:0 0 auto}
+#final-breakdown .name{color:#1c1c1e;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#final-breakdown .km{color:#8e8e93;font-size:13px;font-variant-numeric:tabular-nums}
+#final-breakdown .score{font-variant-numeric:tabular-nums;font-weight:600}
+.card.perfect{box-shadow:0 10px 30px rgba(215,154,0,.35),0 0 0 2px #f7c948}
+.card.perfect .final-total{color:#b8860b}
+.perfect-banner{text-align:center;font-weight:800;font-size:17px;color:#b8860b;margin-bottom:8px}
+.share-status{font-size:13px;color:#6e6e73;margin-top:8px;min-height:1em;text-align:center}
+
+.about-heading{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#8e8e93;
+  margin:18px 0 0}
+.about-body{font-size:14px;line-height:1.55;color:#3a3a3c;margin:6px 0 0}
+.about-body a{color:#21468b}
+.statrow{display:flex;gap:10px;margin-top:12px}
+.stat{flex:1;background:#f4f6fb;border-radius:10px;padding:9px 10px;text-align:center}
+.stat .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat .l{font-size:11px;color:#8e8e93;text-transform:uppercase;letter-spacing:.4px;margin-top:1px}
+
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(100% + 10px);background:#1c1c1e;
+  color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:600;opacity:0;pointer-events:none;
+  transition:opacity .2s;z-index:1200;bottom:84px}
+.toast.on{opacity:1}
+
+@media (max-height:620px){
+  .card .statrow{display:none}
+  #final-breakdown{margin-top:8px}
 }
-button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
-#app{display:flex;flex-direction:column;height:100dvh;max-width:1180px;margin:0 auto}
-
-/* ---------- top bar ---------- */
-.bar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);flex:0 0 auto}
-.brand{font-family:'Outfit',sans-serif;font-weight:700;font-size:19px;letter-spacing:.2px;display:flex;align-items:center;gap:7px}
-.brand .dot{color:var(--amber)}
-.brand small{display:block;font-weight:400;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);margin-top:1px}
-.spacer{flex:1}
-.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--ink-dim);white-space:nowrap}
-.chip b{color:var(--ink);font-variant-numeric:tabular-nums}
-.iconbtn{width:32px;height:32px;border-radius:9px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-size:14px;color:var(--ink-dim)}
-.iconbtn:hover{color:var(--ink);border-color:#3a556f}
-
-/* ---------- main ---------- */
-main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 14px 14px;gap:10px}
-#mapwrap{position:relative;flex:1;min-height:0;border-radius:var(--radius);overflow:hidden;
-  background:var(--space);border:1px solid var(--line);touch-action:none}
-#map{display:block;width:100%;height:100%;cursor:crosshair}
-#map.grabbing{cursor:grabbing}
-.sat{opacity:0;transition:opacity .35s}
-.sat.on{opacity:1}
-.coast{fill:none;stroke:#eaf4ff;stroke-width:.7px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.grat{stroke:#ffffff0f;fill:none;stroke-width:1px;vector-effect:non-scaling-stroke}
-.grat.eq{stroke:#ffffff1f}
-#zoomctl{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
-#zoomctl button{width:34px;height:34px;border-radius:9px;background:#0d1a27d9;border:1px solid var(--line);
-  color:var(--ink);font-size:17px;line-height:1;backdrop-filter:blur(6px);display:grid;place-items:center}
-#zoomctl button:hover{background:#17293b}
-.credit{position:absolute;left:10px;bottom:9px;font-size:10.5px;color:#ffffff6b;pointer-events:none;
-  text-shadow:0 1px 3px #000a;letter-spacing:.01em}
-.maptip{position:absolute;left:10px;top:10px;background:#0d1a27cc;border:1px solid var(--line);backdrop-filter:blur(6px);
-  padding:6px 11px;border-radius:999px;font-size:12px;color:var(--ink-dim);pointer-events:none;max-width:70%}
-
-/* ---------- prompt panel ---------- */
-#panel{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px}
-.ask{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.asktext{min-width:0}
-.kind{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber);font-weight:600}
-.place{font-family:'Outfit',sans-serif;font-size:26px;font-weight:700;line-height:1.15;word-break:break-word}
-.clue{margin-top:9px;font-size:13.5px;color:var(--ink-dim);line-height:1.5;border-left:2px solid var(--amber);padding-left:10px}
-.clue b{color:var(--gold);font-weight:600}
-.btn{background:var(--amber);color:#1b1206;font-weight:600;padding:11px 20px;border-radius:11px;font-size:15px;white-space:nowrap}
-.btn:disabled{background:#223345;color:#61788f;cursor:not-allowed}
-.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
-.btn.ghost:hover{border-color:#3a556f}
-.btn.mint{background:var(--mint);color:#06281d}
-.result{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-.metric{display:flex;flex-direction:column;gap:1px}
-.metric .v{font-family:'Outfit',sans-serif;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
-.metric .l{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-dim)}
-.truth{font-size:13.5px;color:var(--ink-dim);line-height:1.45}
-.truth b{color:var(--ink)}
-
-/* ---------- overlay screens ---------- */
-#overlay{position:fixed;inset:0;background:#070f19e6;backdrop-filter:blur(7px);display:grid;place-items:center;padding:18px;z-index:20;overflow:auto}
-#overlay[hidden]{display:none}
-.card{background:var(--panel-2);border:1px solid var(--line);border-radius:20px;padding:26px;max-width:460px;width:100%;
-  box-shadow:0 24px 60px #0008}
-.card h1{font-family:'Outfit',sans-serif;font-size:34px;margin:0 0 4px;letter-spacing:-.4px}
-.card h1 .dot{color:var(--amber)}
-.card .tag{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:18px}
-.card p{font-size:14.5px;line-height:1.6;color:#c6d4e2;margin:0 0 12px}
-.rules{list-style:none;padding:0;margin:4px 0 20px;font-size:14px;color:#c6d4e2}
-.rules li{display:flex;gap:10px;padding:5px 0;line-height:1.45}
-.rules li span{color:var(--amber);flex:0 0 auto}
-.big{width:100%;text-align:center;padding:14px;font-size:16.5px}
-.scoreline{display:flex;align-items:baseline;gap:9px;font-family:'Outfit',sans-serif;margin:2px 0 14px}
-.scoreline .n{font-size:48px;font-weight:700;letter-spacing:-1px;line-height:1}
-.scoreline .d{font-size:17px;color:var(--ink-dim)}
-.rounds{margin:0 0 18px;border-top:1px solid var(--line)}
-.rrow{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}
-.rrow .sq{font-size:15px}
-.rrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rrow .km{color:var(--ink-dim);font-size:12.5px;font-variant-numeric:tabular-nums}
-.rrow .pt{font-weight:600;font-variant-numeric:tabular-nums;width:48px;text-align:right}
-.grid2{display:flex;gap:10px}
-.grid2 .btn{flex:1;text-align:center}
-.statrow{display:flex;gap:10px;margin:0 0 16px}
-.stat{flex:1;background:#0f1d2a;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.stat .v{font-family:'Outfit',sans-serif;font-size:21px;font-weight:700}
-.stat .l{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim)}
-.next{text-align:center;font-size:13px;color:var(--ink-dim);margin-top:4px}
-.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--mint);color:#06281d;font-weight:600;
-  padding:10px 18px;border-radius:999px;opacity:0;transition:.25s;pointer-events:none;z-index:40;font-size:14px}
-.toast.on{opacity:1;transform:translate(-50%,0)}
-.foot{font-size:11.5px;color:#60788f;text-align:center;margin-top:14px;line-height:1.6}
-.foot a{color:#84a0bb}
-
-@media (max-width:640px){
-  .place{font-size:21px}
-  .brand small{display:none}
-  .brand{font-size:17px}
-  .bar{padding:8px 11px;gap:8px}
+@media (max-width:420px){
   .brand{font-size:16px}
-  main{padding:8px 10px 10px}
-  .card{padding:20px}
-  .card h1{font-size:28px}
-  .ask .btn,.result .btn{flex:1 0 100%}
+  .round-info{gap:10px;font-size:14px}
+  .card{bottom:10px;padding:14px}
 }
 </style>
 </head>
 <body>
-<div id="app">
-  <header class="bar">
-    <div class="brand"><span class="dot">◉</span><span>Pinpoint<small>daily world geography</small></span></div>
-    <div class="spacer"></div>
-    <div class="chip">Round <b id="rndlbl">–/5</b></div>
-    <div class="chip"><b id="ptslbl">0</b> pts</div>
-    <button class="iconbtn" id="howbtn" title="How to play" aria-label="How to play">?</button>
-  </header>
+<div id="mapwrap"><svg id="map" aria-label="World map"></svg></div>
 
-  <main>
-    <div id="mapwrap">
-      <svg id="map" aria-label="World map"></svg>
-      <div class="maptip" id="maptip">Drag to pan · scroll or pinch to zoom</div>
-      <div class="credit" id="credit">Imagery: NASA Blue Marble</div>
-      <div id="zoomctl">
-        <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
-        <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
-        <button id="zreset" title="Reset view" aria-label="Reset view">⤢</button>
-      </div>
-    </div>
-    <section id="panel"></section>
-  </main>
+<div id="topbar">
+  <a class="brand" id="brandlink" href="#">Pinpoint</a>
+  <div class="round-info">
+    <span id="round-label">Round 1/5</span>
+    <span id="total-label">0 points</span>
+    <a class="over-link" id="about-link">About</a>
+  </div>
 </div>
 
-<div id="overlay" hidden><div class="card" id="card"></div></div>
+<div id="zoomctl">
+  <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+  <button id="zout" title="Zoom out" aria-label="Zoom out">&minus;</button>
+  <button id="zreset" title="Whole world" aria-label="Whole world">&#10021;</button>
+</div>
+
+<div class="attrib" id="credit">Imagery: NASA Blue Marble</div>
+
+<div class="card" id="card"></div>
 <div class="toast" id="toast"></div>
 
 <script src="coastline.js"></script>
@@ -212,6 +208,54 @@ function haversine(a, b, c, d) {                   // km between (lat,lon) pairs
   const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
+// How far a pin is from the place itself. A place carries `r`, a radius in km,
+// and large ones also carry `g`: outlines as flat [lat,lon,...] rings. Anywhere
+// on Lake Baikal, or inside a city, is zero — the centre is not the answer, the
+// place is.
+function distanceTo(lat, lon, p) {
+  const d = p.g ? ringDistance(lat, lon, p.g) : haversine(lat, lon, p.la, p.lo);
+  return Math.max(0, d - (p.r || 0));
+}
+function ringDistance(lat, lon, rings) {
+  let best = Infinity;
+  for (const f of rings) {
+    const n = f.length / 2;
+    if (n > 3 && pointInRing(lat, lon, f)) return 0;
+    for (let i = 0; i < n - 1; i++)
+      best = Math.min(best, segKm(lat, lon, f[2*i], f[2*i+1], f[2*i+2], f[2*i+3]));
+  }
+  return best === Infinity ? 0 : best;
+}
+function pointInRing(y, x, f) {                    // even-odd crossing test
+  const n = f.length / 2;
+  let ins = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const yi = f[2*i], xi = f[2*i+1], yj = f[2*j], xj = f[2*j+1];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-12) + xi) ins = !ins;
+  }
+  return ins;
+}
+function segKm(py, px, ay, ax, by, bx) {           // point to segment, flattened locally
+  const k = Math.cos((ay + by) / 2 * Math.PI / 180);
+  const Ax = ax * k, Px = px * k, dx = bx * k - Ax, dy = by - ay;
+  const t = (dx || dy) ? Math.max(0, Math.min(1, ((Px - Ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
+  return Math.hypot(Px - (Ax + t * dx), py - (ay + t * dy)) * 111.32;
+}
+// Map units per km at a latitude: the world is W units wide, and Mercator
+// stretches everything by 1/cos(lat).
+const unitsPerKm = lat => (W / 40075) / Math.cos(Math.min(MAX_LAT, Math.abs(lat)) * Math.PI / 180);
+
+// Every corner of a place, for framing the reveal.
+function extentPoints(p) {
+  if (!p.g) {
+    const dLat = (p.r || 0) / 111.32, dLon = dLat / Math.max(0.05, Math.cos(p.la * Math.PI / 180));
+    return [{ lat: p.la + dLat, lon: p.lo + dLon }, { lat: p.la - dLat, lon: p.lo - dLon }];
+  }
+  const out = [];
+  for (const f of p.g) for (let i = 0; i < f.length; i += 2) out.push({ lat: f[i], lon: f[i+1] });
+  return out;
+}
+
 function bearingWord(a, b, c, d) {                 // compass direction from guess to answer
   const r = Math.PI / 180;
   const y = Math.sin((d - b) * r) * Math.cos(c * r);
@@ -299,6 +343,7 @@ const scoreFor = km => km <= PERFECT_KM ? PER_ROUND : Math.round(PER_ROUND * Mat
 const square = s => s >= 950 ? '🟩' : s >= 750 ? '🟢' : s >= 500 ? '🟡' : s >= 250 ? '🟠' : s > 0 ? '🔴' : '⬛';
 const fmtKm = km => km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString('en-US');
 const fmtNum = n => Math.round(n).toLocaleString('en-US');
+const longDate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
 /* ============================================================
    State
@@ -311,7 +356,8 @@ let revealed = false;
 let soundOn = true;
 
 const $ = id => document.getElementById(id);
-const map = $('map'), wrap = $('mapwrap'), panel = $('panel'), overlay = $('overlay'), card = $('card');
+const map = $('map'), wrap = $('mapwrap'), card = $('card');
+let cardMode = 'prompt', collapsed = false;
 
 /* ---------- storage ---------- */
 function load() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }
@@ -469,6 +515,10 @@ function buildMap() {
   gShapes.appendChild(frag);
   gWorld.appendChild(gShapes);
   gWorld.appendChild(gMarks);
+  const defs = document.createElementNS(SVG_NS, 'defs');
+  defs.innerHTML = '<filter id="pinshadow" x="-50%" y="-50%" width="200%" height="200%">' +
+    '<feDropShadow dx="0" dy="1.5" stdDeviation="1.6" flood-color="#000" flood-opacity=".45"/></filter>';
+  map.appendChild(defs);
   map.appendChild(gWorld);
 }
 
@@ -516,24 +566,75 @@ function applyView() {
 const pxToUnits = px => px * view.w / (wrap.getBoundingClientRect().width || 1);
 
 /* ---------- markers ---------- */
-function marker(lat, lon, kind) {
+// The area that counts as correct, drawn so the reveal shows what you were
+// aiming at. Outlines get the radius as a stroke, which rounds off into a
+// buffer around the shape; everything else is a plain circle.
+function extentShape(p) {
   const g = document.createElementNS(SVG_NS, 'g');
-  const x = toX(lon), y = toY(lat), s = pxToUnits(1);
-  const circle = (r, fill, stroke, sw) => {
-    const c = document.createElementNS(SVG_NS, 'circle');
-    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', r * s);
-    c.setAttribute('fill', fill);
-    if (stroke) { c.setAttribute('stroke', stroke); c.setAttribute('stroke-width', sw * s); }
-    return c;
+  const upk = unitsPerKm(p.la);
+  const stroke = (el, w) => {
+    el.setAttribute('fill', 'rgba(68,215,168,.13)');
+    el.setAttribute('stroke', 'rgba(68,215,168,.85)');
+    el.setAttribute('stroke-width', Math.max(w, pxToUnits(1.6)));
+    el.setAttribute('stroke-linejoin', 'round');
+    el.setAttribute('stroke-linecap', 'round');
+    el.setAttribute('vector-effect', 'none');
+    return el;
   };
-  if (kind === 'guess') {
-    g.appendChild(circle(7.5, 'rgba(244,162,89,.22)', 'rgba(0,0,0,.55)', 3.4));
-    g.appendChild(circle(7.5, 'none', '#f4a259', 2));
-    g.appendChild(circle(2.2, '#f4a259', 'rgba(0,0,0,.5)', .8));
-  } else {
-    g.appendChild(circle(12, 'rgba(68,215,168,.16)', null, 0));
-    g.appendChild(circle(5.2, 'rgba(0,0,0,.55)', null, 0));
-    g.appendChild(circle(4.6, '#ffffff', '#44d7a8', 2.2));
+  if (p.g) {
+    for (const f of p.g) {
+      const pts = [];
+      for (let i = 0; i < f.length; i += 2) pts.push(`${toX(f[i+1]).toFixed(3)},${toY(f[i]).toFixed(3)}`);
+      const xs = pts.map(q => +q.split(',')[0]);
+      if (Math.max(...xs) - Math.min(...xs) > W / 2) continue;   // would wrap the map
+      const el = document.createElementNS(SVG_NS, pts.length > 3 ? 'polygon' : 'polyline');
+      el.setAttribute('points', pts.join(' '));
+      g.appendChild(stroke(el, (p.r || 0) * 2 * upk));
+    }
+  } else if ((p.r || 0) > 1) {
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', toX(p.lo)); c.setAttribute('cy', toY(p.la));
+    c.setAttribute('r', p.r * upk);
+    g.appendChild(stroke(c, pxToUnits(1.6)));
+  }
+  return g;
+}
+function marker(lat, lon, kind, label) {
+  const g = document.createElementNS(SVG_NS, 'g');
+  const s = pxToUnits(1);
+  g.setAttribute('transform', `translate(${toX(lon)} ${toY(lat)}) scale(${s})`);
+  // drawn in screen pixels with the point of the pin at the origin
+  const pin = document.createElementNS(SVG_NS, 'path');
+  pin.setAttribute('d', 'M0 0 C0 0 -13 -19 -13 -27 A13 13 0 1 1 13 -27 C13 -19 0 0 0 0 Z');
+  pin.setAttribute('fill', kind === 'truth' ? '#2e9e6b' : '#1c1c1e');
+  pin.setAttribute('stroke', '#fff');
+  pin.setAttribute('stroke-width', 2);
+  pin.setAttribute('filter', 'url(#pinshadow)');
+  const dot = document.createElementNS(SVG_NS, 'circle');
+  dot.setAttribute('cx', 0); dot.setAttribute('cy', -27); dot.setAttribute('r', 4.6);
+  dot.setAttribute('fill', '#fff');
+  g.appendChild(pin); g.appendChild(dot);
+
+  if (label) {                                  // a name bubble, as on the original
+    const w = label.length * 7.1 + 18, h = 22, y = -46 - h;
+    const box = document.createElementNS(SVG_NS, 'rect');
+    box.setAttribute('x', -w / 2); box.setAttribute('y', y);
+    box.setAttribute('width', w); box.setAttribute('height', h);
+    box.setAttribute('rx', 5);
+    box.setAttribute('fill', '#fff');
+    box.setAttribute('filter', 'url(#pinshadow)');
+    const tail = document.createElementNS(SVG_NS, 'path');
+    tail.setAttribute('d', `M-5 ${y + h} L0 ${y + h + 5} L5 ${y + h} Z`);
+    tail.setAttribute('fill', '#fff');
+    const txt = document.createElementNS(SVG_NS, 'text');
+    txt.setAttribute('x', 0); txt.setAttribute('y', y + 15);
+    txt.setAttribute('text-anchor', 'middle');
+    txt.setAttribute('font-size', 13);
+    txt.setAttribute('font-weight', 600);
+    txt.setAttribute('fill', '#1c1c1e');
+    txt.setAttribute('font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif');
+    txt.textContent = label;
+    g.appendChild(box); g.appendChild(tail); g.appendChild(txt);
   }
   return g;
 }
@@ -569,9 +670,10 @@ function drawMarks() {
   const cur = G && G.guesses[G.round];
   if (revealed && cur) {
     const place = G.picks[G.round];
+    gMarks.appendChild(extentShape(place));
     gMarks.appendChild(pathBetween({ lat: cur.lat, lon: cur.lon }, { lat: place.la, lon: place.lo }));
     gMarks.appendChild(marker(cur.lat, cur.lon, 'guess'));
-    gMarks.appendChild(marker(place.la, place.lo, 'truth'));
+    gMarks.appendChild(marker(place.la, place.lo, 'truth', place.n));
   } else if (pendingGuess) {
     gMarks.appendChild(marker(pendingGuess.lat, pendingGuess.lon, 'guess'));
   }
@@ -671,7 +773,7 @@ addEventListener('resize', () => {
 
 /* ---------- placing the pin ---------- */
 function placePin(e) {
-  if (!G || revealed || G.done) return;
+  if (!G || revealed || G.done || cardMode !== 'play') return;
   const r = wrap.getBoundingClientRect();
   const aspect = (r.width / r.height) || 1.4;
   const x = view.x + ((e.clientX - r.left) / r.width) * view.w;
@@ -699,65 +801,89 @@ function blip(freq, vol = .06, dur = .12) {
 }
 
 /* ============================================================
-   Panel (prompt / result)
+   The card: one floating panel, as on polderprikker.nl.
+   Modes: play (prompt, then result), intro, about, final, review.
    ============================================================ */
-function renderPanel() {
-  if (!G) { panel.innerHTML = ''; return; }
-  const total = G.guesses.reduce((s, g) => s + (g ? g.score : 0), 0);
-  $('rndlbl').textContent = `${Math.min(G.round + 1, ROUNDS)}/${ROUNDS}`;
-  $('ptslbl').textContent = fmtNum(total);
-
-  const place = G.picks[G.round];
-  if (!place) { panel.innerHTML = ''; return; }
-  const guess = G.guesses[G.round];
-
-  if (revealed && guess) {
-    const dirline = guess.km <= PERFECT_KM
-      ? 'Bullseye.'
-      : `Your pin was <b>${fmtKm(guess.km)} km</b> (${fmtNum(guess.km * 0.621371)} mi) to the ${bearingWord(place.la, place.lo, guess.lat, guess.lon)} of it.`;
-    panel.innerHTML = `
-      <div class="result">
-        <div class="metric"><div class="v" style="color:var(--mint)">+${fmtNum(guess.score)}</div><div class="l">points</div></div>
-        <div class="metric"><div class="v">${fmtKm(guess.km)} km</div><div class="l">off target</div></div>
-        <div class="truth" style="flex:1;min-width:180px">
-          <b>${esc(place.n)}</b> — ${esc(place.c)}.<br>${dirline}
-        </div>
-        <button class="btn" id="nextbtn">${G.round + 1 < ROUNDS ? 'Next round →' : 'See your score →'}</button>
-      </div>`;
-    $('nextbtn').onclick = nextRound;
-    return;
-  }
-
-  const showClue = place.t === 3 || G.clue[G.round];
-  panel.innerHTML = `
-    <div class="ask">
-      <div class="asktext" style="flex:1;min-width:200px">
-        <div class="kind">${place.k === 'capital' ? 'Capital city' : 'Landmark'} · round ${G.round + 1} of ${ROUNDS}</div>
-        <div class="place">Where is ${esc(place.n)}?</div>
-        ${showClue ? `<div class="clue"><b>Clue:</b> ${esc(place.h)}</div>` : ''}
-      </div>
-      ${!showClue ? `<button class="btn ghost" id="cluebtn">Clue (−${CLUE_COST})</button>` : ''}
-      <button class="btn" id="gobtn" ${pendingGuess ? '' : 'disabled'}>${pendingGuess ? 'Confirm guess' : 'Click the map'}</button>
-    </div>`;
-  if ($('cluebtn')) $('cluebtn').onclick = () => { G.clue[G.round] = true; saveProgress(); renderPanel(); blip(520, .05); };
-  $('gobtn').onclick = confirmGuess;
-}
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>';
+const kmText = km => km < 100 ? km.toFixed(2) : fmtNum(km);
+const isArea = p => !!p.g || (p.r || 0) > 2;
+
+function setMode(m) { cardMode = m; collapsed = false; renderPanel(); }
+
+function renderPanel() {
+  if (!G) { card.innerHTML = ''; return; }
+  const total = G.guesses.reduce((s, g) => s + (g ? g.score : 0), 0);
+  $('round-label').textContent = `Round ${Math.min(G.round + 1, ROUNDS)}/${ROUNDS}`;
+  $('total-label').textContent = `${fmtNum(total)} point${total === 1 ? '' : 's'}`;
+
+  const place = G.picks[G.round], guess = G.guesses[G.round];
+  card.className = 'card';
+  if (cardMode === 'intro')  return drawIntro();
+  if (cardMode === 'about')  return drawAbout();
+  if (cardMode === 'final')  return drawFinal(total);
+  if (cardMode === 'review') return drawReview();
+  if (revealed && guess)     return drawResult(place, guess);
+  drawPrompt(place);
+}
+
+function collapsible() {
+  const t = $('cardtoggle');
+  if (!t) return;
+  card.classList.toggle('collapsed', collapsed);
+  t.onclick = e => { e.stopPropagation(); collapsed = !collapsed; card.classList.toggle('collapsed', collapsed); };
+  card.onclick = () => { if (collapsed) { collapsed = false; card.classList.remove('collapsed'); } };
+}
+
+/* ---------- asking ---------- */
+function drawPrompt(place) {
+  const showClue = place.t === 3 || G.clue[G.round];
+  card.innerHTML = `
+    <div class="prompt-label">Where is</div>
+    <div class="prompt-name">${esc(place.n)}</div>
+    <div class="prompt-hint">${place.k === 'capital' ? 'Capital city' : 'Landmark'}</div>
+    ${showClue ? `<div class="prompt-clue">${esc(place.h)}</div>` : ''}
+    <button id="gobtn" ${pendingGuess ? '' : 'disabled'}>Confirm guess</button>
+    ${showClue ? '' : `<button class="btn-quiet" id="cluebtn">Show a clue (&minus;${CLUE_COST} points)</button>`}
+    <div class="prompt-help">${pendingGuess ? 'Move the pin by clicking again, then confirm.' : 'Click the map to choose a location.'}</div>`;
+  $('gobtn').onclick = confirmGuess;
+  if ($('cluebtn')) $('cluebtn').onclick = () => { G.clue[G.round] = true; saveProgress(); renderPanel(); blip(520, .05); };
+}
+
+/* ---------- the answer ---------- */
+function drawResult(place, guess) {
+  const area = isArea(place);
+  const dist = guess.km === 0
+    ? (area ? 'Your pin was on it.' : 'Spot on.')
+    : `${kmText(guess.km)} km away${area && guess.km < 100 ? ' from its edge' : ''}`;
+  const bits = [];
+  if (place.pop) bits.push(`&#128101; ${fmtNum(place.pop)} people`);
+  bits.push(`&#128205; ${esc(place.c)}`);
+  card.innerHTML = `
+    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
+    <div class="result-name">${esc(place.n)}</div>
+    <div class="result-distance">${dist}</div>
+    <div class="result-score">${fmtNum(guess.score)} point${guess.score === 1 ? '' : 's'}</div>
+    <div class="result-meta">${bits.join(' &middot; ')}</div>
+    ${G.clue[G.round] && place.t !== 3 ? `<div class="result-note">Clue used, &minus;${CLUE_COST} points.</div>` : ''}
+    <button id="nextbtn">${G.round + 1 < ROUNDS ? 'Next round' : 'See your score'}</button>`;
+  $('nextbtn').onclick = nextRound;
+  collapsible();
+}
 
 function confirmGuess() {
   if (!pendingGuess) return;
   const place = G.picks[G.round];
-  const km = haversine(pendingGuess.lat, pendingGuess.lon, place.la, place.lo);
+  const km = distanceTo(pendingGuess.lat, pendingGuess.lon, place);
   let score = scoreFor(km);
   if (G.clue[G.round] && place.t !== 3) score = Math.max(0, score - CLUE_COST);
   G.guesses[G.round] = { lat: pendingGuess.lat, lon: pendingGuess.lon, km, score };
   revealed = true;
   pendingGuess = null;
   saveProgress();
-  frameBoth({ lat: G.guesses[G.round].lat, lon: G.guesses[G.round].lon }, { lat: place.la, lon: place.lo });
+  framePoints([{ lat: G.guesses[G.round].lat, lon: G.guesses[G.round].lon }, ...extentPoints(place)]);
   renderPanel();
   blip(score >= 750 ? 880 : score >= 400 ? 600 : 320, .07, .2);
-  $('maptip').textContent = 'Green marker = the real place';
 }
 function nextRound() {
   revealed = false;
@@ -766,91 +892,94 @@ function nextRound() {
   saveProgress();
   view = defaultView();
   applyView();
-  $('maptip').textContent = 'Drag to pan · scroll or pinch to zoom';
   renderPanel();
 }
 
-/* ============================================================
-   Overlay screens
-   ============================================================ */
-function openCard(html) { card.innerHTML = html; overlay.hidden = false; }
-function closeCard() { overlay.hidden = true; }
-
-function showStart(resume) {
+/* ---------- intro ---------- */
+function showStart(resume) { G._resume = resume; setMode('intro'); }
+function drawIntro() {
   const db = load();
   const n = dayNumber(G.date) + 1;
-  openCard(`
-    <h1><span class="dot">◉</span> Pinpoint</h1>
-    <div class="tag">Puzzle #${n} · ${new Date(G.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
-    <p>Five places a day, anywhere on Earth: world capitals and famous landmarks. Click the map where you think each one is.</p>
-    <ul class="rules">
-      <li><span>◉</span><div>Up to <b>1,000 points</b> a round — 5,000 for a perfect day. The closer your pin, the more you keep.</div></li>
-      <li><span>◉</span><div>Really obscure places come with a <b>free clue</b>. On the others you can buy one for ${CLUE_COST} points.</div></li>
-      <li><span>◉</span><div>Zoom in to pin precisely. Everyone in the world gets the same five places each day.</div></li>
-    </ul>
+  card.innerHTML = `
+    <h2 class="intro-title">Welcome to Pinpoint!</h2>
+    <p class="intro-text">Five places a day, anywhere on Earth: world capitals and famous landmarks.
+      Click the map where you think they are.</p>
+    <p class="intro-text intro-tip">&#128161; Tip: zoom in and out to pin more precisely. Big places count as
+      a whole area, so anywhere on Lake Baikal is spot on.</p>
     ${db.streak ? `<div class="statrow">
       <div class="stat"><div class="v">${db.streak}</div><div class="l">day streak</div></div>
       <div class="stat"><div class="v">${fmtNum(db.best || 0)}</div><div class="l">best score</div></div>
       <div class="stat"><div class="v">${db.played || 0}</div><div class="l">days played</div></div>
     </div>` : ''}
-    <button class="btn big" id="play">${resume ? 'Resume day →' : 'Play →'}</button>
-    <div class="foot">An English, worldwide take on the Dutch daily game Polderprikker.<br>Imagery © Esri, Maxar, Earthstar Geographics; NASA Blue Marble offline.<br>Coastlines: Natural Earth.</div>
-  `);
-  $('play').onclick = () => { closeCard(); blip(740); };
+    <button id="play">${G._resume ? 'Resume day' : 'Play'}</button>
+    <div class="prompt-help" style="text-align:center">Puzzle #${n} &middot; ${longDate(G.date)}</div>`;
+  $('play').onclick = () => { setMode('play'); blip(740); };
 }
 
-function showHow() {
-  openCard(`
-    <h1>How to play</h1>
-    <div class="tag">Pinpoint</div>
-    <ul class="rules">
-      <li><span>1</span><div>You are given a place — a capital city or a landmark. <b>Click the map</b> where you think it is, then press <b>Confirm guess</b>.</div></li>
-      <li><span>2</span><div>Scoring runs from 1,000 points for a pin within ${PERFECT_KM} km down towards 0 the further you are: about 780 at 300 km, 510 at 800 km, 190 at 2,000 km.</div></li>
-      <li><span>3</span><div>Drag to pan, scroll or pinch to zoom right down to street level, <b>⤢</b> to reset the view. The map is satellite imagery: no borders, no names, no labels.</div></li>
-      <li><span>4</span><div>Hard places (tier 3) always show a clue. Elsewhere a clue costs ${CLUE_COST} points.</div></li>
-      <li><span>5</span><div>Five new places every day, the same for everybody. Come back tomorrow to keep your streak.</div></li>
-    </ul>
-    <div class="grid2">
-      <button class="btn ghost" id="sndbtn">Sound: ${soundOn ? 'on' : 'off'}</button>
-      <button class="btn" id="closebtn">Back to the map</button>
-    </div>
-  `);
-  $('closebtn').onclick = closeCard;
+/* ---------- about ---------- */
+function showHow() { setMode('about'); }
+function drawAbout() {
+  card.classList.add('scroll');
+  card.innerHTML = `
+    <h2>About Pinpoint</h2>
+    <p class="about-body">An English, worldwide take on the Dutch daily game
+      <a href="https://polderprikker.nl" target="_blank" rel="noopener">Polderprikker</a>. Five new places every
+      day &mdash; the same five for everybody &mdash; drawn from the world's capitals and best-known landmarks.</p>
+    <div class="about-heading">Scoring</div>
+    <p class="about-body">1,000 points for a pin within ${PERFECT_KM} km, falling away with distance: about 780 at
+      300 km, 510 at 800 km, 190 at 2,000 km. Distance is measured to the place itself, not its centre, so
+      anywhere inside a city or on a lake counts as a bullseye.</p>
+    <div class="about-heading">Clues</div>
+    <p class="about-body">The hardest places always show a clue. Anywhere else one costs ${CLUE_COST} points.</p>
+    <div class="about-heading">Map</div>
+    <p class="about-body">Satellite imagery with no borders, names or labels. Imagery &copy; Esri, Maxar,
+      Earthstar Geographics; NASA Blue Marble when offline. Coastlines: Natural Earth.</p>
+    <div class="btn-row">
+      <button class="btn-sub" id="sndbtn">Sound: ${soundOn ? 'on' : 'off'}</button>
+      <button id="closebtn">Back to the map</button>
+    </div>`;
+  $('closebtn').onclick = () => setMode(G.done ? 'final' : 'play');
   $('sndbtn').onclick = () => { soundOn = !soundOn; const db = load(); db.sound = soundOn; save(db); $('sndbtn').textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); };
 }
 
-function showEnd() {
+/* ---------- the day's score ---------- */
+function showEnd() { setMode('final'); paintAll(); }
+function drawFinal(total) {
   const db = load();
-  const total = G.guesses.reduce((s, g) => s + g.score, 0);
+  const perfect = total === ROUNDS * PER_ROUND;
   const avg = G.guesses.reduce((s, g) => s + g.km, 0) / ROUNDS;
-  const n = dayNumber(G.date) + 1;
   const verdict = total >= 4800 ? 'Cartographer.' : total >= 4000 ? 'Excellent day.' : total >= 3000 ? 'Solid pinning.'
     : total >= 2000 ? 'Not bad at all.' : total >= 1000 ? 'Room to roam.' : 'Ouch. Tomorrow is another world.';
-  openCard(`
-    <h1>${total === ROUNDS * PER_ROUND ? 'Perfect day!' : 'Day done'}</h1>
-    <div class="tag">Puzzle #${n} · ${verdict}</div>
-    <div class="scoreline"><span class="n">${fmtNum(total)}</span><span class="d">/ ${fmtNum(ROUNDS * PER_ROUND)} points</span></div>
-    <div class="rounds">
-      ${G.picks.map((p, i) => {
-        const g = G.guesses[i];
-        return `<div class="rrow"><span class="sq">${square(g.score)}</span>
-          <span class="nm">${esc(p.n)}<span style="color:var(--ink-dim)"> · ${esc(p.c)}</span></span>
-          <span class="km">${fmtKm(g.km)} km</span><span class="pt">${fmtNum(g.score)}</span></div>`;
-      }).join('')}
-    </div>
-    <div class="statrow">
-      <div class="stat"><div class="v">${fmtKm(avg)} km</div><div class="l">average miss</div></div>
-      <div class="stat"><div class="v">${db.streak || 1}</div><div class="l">day streak</div></div>
-      <div class="stat"><div class="v">${fmtNum(db.best || total)}</div><div class="l">best ever</div></div>
-    </div>
-    <div class="grid2">
-      <button class="btn ghost" id="review">Review map</button>
-      <button class="btn" id="share">Copy result</button>
-    </div>
-    <div class="next" id="next"></div>
-  `);
+  if (perfect) card.classList.add('perfect');
+  card.innerHTML = `
+    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
+    ${perfect ? '<div class="perfect-banner">&#11088; A perfect day!</div>' : ''}
+    <h2>${perfect ? 'Perfect day!' : 'Day done'}</h2>
+    <div class="final-total">${fmtNum(total)} / ${fmtNum(ROUNDS * PER_ROUND)}</div>
+    <div class="final-rest">
+      <div class="final-date">Puzzle #${dayNumber(G.date) + 1} &middot; ${verdict}</div>
+      ${db.streak > 1 ? `<div class="final-streak" style="margin-top:8px">&#128293; ${db.streak}-day streak</div>` : ''}
+      <ul id="final-breakdown">
+        ${G.picks.map((p, i) => {
+          const g = G.guesses[i];
+          return `<li><div class="breakdown-row"><span class="sq">${square(g.score)}</span>
+            <span class="name">${esc(p.n)}</span>
+            <span class="km">${g.km === 0 ? 'on it' : kmText(g.km) + ' km'}</span>
+            <span class="score">${fmtNum(g.score)}</span></div></li>`;
+        }).join('')}
+      </ul>
+      <div class="statrow">
+        <div class="stat"><div class="v">${kmText(avg)} km</div><div class="l">average miss</div></div>
+        <div class="stat"><div class="v">${db.streak || 1}</div><div class="l">day streak</div></div>
+        <div class="stat"><div class="v">${fmtNum(db.best || total)}</div><div class="l">best ever</div></div>
+      </div>
+      <button id="share">Share result</button>
+      <button class="btn-sub" id="review">See all five on the map</button>
+      <div class="share-status" id="next"></div>
+    </div>`;
   $('share').onclick = shareResult;
-  $('review').onclick = () => { closeCard(); reviewAll(); };
+  $('review').onclick = () => { setMode('review'); paintAll(); };
+  collapsible();
   tickCountdown();
 }
 function tickCountdown() {
@@ -858,8 +987,8 @@ function tickCountdown() {
   if (!el) return;
   const t = new Date(); t.setHours(24, 0, 0, 0);
   const ms = t - new Date();
-  const h = Math.floor(ms / 3.6e6), m = Math.floor(ms % 3.6e6 / 6e4), s = Math.floor(ms % 6e4 / 1000);
-  el.textContent = `Next five places in ${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  const h = Math.floor(ms / 3.6e6), m = Math.floor(ms % 3.6e6 / 6e4), sec = Math.floor(ms % 6e4 / 1000);
+  el.textContent = `Next five places in ${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s`;
   setTimeout(tickCountdown, 1000);
 }
 function shareResult() {
@@ -867,13 +996,8 @@ function shareResult() {
   const avg = G.guesses.reduce((s, g) => s + g.km, 0) / ROUNDS;
   const txt = `Pinpoint #${dayNumber(G.date) + 1} — ${fmtNum(total)}/5000\n`
     + G.guesses.map(g => square(g.score)).join('')
-    + `\navg miss ${fmtKm(avg)} km`;
-  navigator.clipboard?.writeText(txt).then(() => toast('Result copied')).catch(() => {
-    openCard(`<h1>Your result</h1><div class="tag">copy it by hand</div>
-      <pre style="white-space:pre-wrap;background:#0f1d2a;border:1px solid var(--line);border-radius:12px;padding:14px;font-size:15px">${esc(txt)}</pre>
-      <button class="btn big" id="back">Back</button>`);
-    if ($('back')) $('back').onclick = showEnd;
-  });
+    + `\navg miss ${kmText(avg)} km\n${location.origin}${location.pathname}`;
+  navigator.clipboard?.writeText(txt).then(() => toast('Result copied')).catch(() => toast('Copy failed'));
 }
 function toast(msg) {
   const t = $('toast');
@@ -881,24 +1005,30 @@ function toast(msg) {
   setTimeout(() => t.classList.remove('on'), 1600);
 }
 
-/* review: show all five answers on one map */
-function reviewAll() {
+/* ---------- all five answers on one map ---------- */
+function drawReview() {
+  card.innerHTML = `
+    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
+    <div class="result-name">Today's five</div>
+    <div class="result-distance">${G.picks.map(p => esc(p.n)).join(' &middot; ')}</div>
+    <button id="back2">Back to your score</button>`;
+  $('back2').onclick = () => { setMode('final'); };
+  collapsible();
+}
+function reviewAll() { paintAll(); }
+function paintAll() {
   revealed = false; pendingGuess = null;
   const pts = [];
-  G.picks.forEach((p, i) => { pts.push({ lat: p.la, lon: p.lo }, { lat: G.guesses[i].lat, lon: G.guesses[i].lon }); });
+  G.picks.forEach((p, i) => { pts.push(...extentPoints(p), { lat: G.guesses[i].lat, lon: G.guesses[i].lon }); });
   framePoints(pts, 1.25, 120);
   gMarks.innerHTML = '';
   G.picks.forEach((p, i) => {
     const g = G.guesses[i];
+    gMarks.appendChild(extentShape(p));
     gMarks.appendChild(pathBetween({ lat: g.lat, lon: g.lon }, { lat: p.la, lon: p.lo }));
     gMarks.appendChild(marker(g.lat, g.lon, 'guess'));
-    gMarks.appendChild(marker(p.la, p.lo, 'truth'));
+    gMarks.appendChild(marker(p.la, p.lo, 'truth', p.n));
   });
-  $('maptip').textContent = 'All five answers — green is the real place';
-  panel.innerHTML = `<div class="result">
-    <div class="truth" style="flex:1;min-width:200px">Today's five: ${G.picks.map(p => esc(p.n)).join(' · ')}</div>
-    <button class="btn" id="back2">Back to score</button></div>`;
-  $('back2').onclick = showEnd;
 }
 
 /* ============================================================
@@ -931,8 +1061,8 @@ function startGame(saved) {
   else showStart(G.round > 0 || G.guesses.some(Boolean));
 }
 
-$('howbtn').onclick = showHow;
-overlay.addEventListener('click', e => { if (e.target === overlay && G && !G.done) closeCard(); });
+$('about-link').onclick = showHow;
+$('brandlink').onclick = e => { e.preventDefault(); showHow(); };
 
 fetch('places.json')
   .then(r => r.json())
@@ -947,7 +1077,7 @@ fetch('places.json')
           if (d && d.game && d.game.date === localDateKey()) {
             revealed = !!d.revealed; pendingGuess = d.pendingGuess || null;
             if (d.view) { view = d.view; }
-            if (revealed || pendingGuess) closeCard();
+            if (revealed || pendingGuess) cardMode = 'play';
             applyView(); renderPanel();
           }
         });
@@ -957,7 +1087,8 @@ fetch('places.json')
     startGame(null);
   })
   .catch(err => {
-    panel.innerHTML = `<div class="truth">Could not load the place list. Reload the page to try again.</div>`;
+    card.innerHTML = '<div class="result-name">Could not load the place list</div>'
+      + '<div class="result-distance">Reload the page to try again.</div>';
   });
 </script>
 </body>
