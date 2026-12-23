@@ -16,8 +16,17 @@ https://claude.ai/artifact/5dRAGcbGexYMMn1sqwSnuy)
 | `countries.js` | 241 country outlines as SVG paths, Web Mercator, in a 1000×1000 unit space (`window.COUNTRIES`). ~650 KB. |
 | `places.json` | 306 places: 191 capitals + 115 landmarks, each with coordinates, difficulty tier and a clue. |
 
-Run it locally with any static server, e.g. `python3 -m http.server 8777` (there is a
-`.claude/launch.json` for the Claude Code browser pane).
+## Playing it on this machine
+
+Double-click **`open-pinpoint.command`**. It starts a local server in this folder, opens the
+game in your browser, and keeps running until you close the Terminal window. **`play-pinpoint.html`**
+is a bookmarkable shortcut: open it and it jumps to the running game, or tells you how to start it.
+
+By hand it is just `python3 -m http.server 8777` in this folder, then <http://localhost:8777>.
+(There is also a `.claude/launch.json` for the Claude Code browser pane.)
+
+The game cannot run straight from a `file://` page: it loads `places.json` and `countries.js`
+with `fetch()`, which browsers refuse to do for local files. Hence the small server.
 
 ## How the game works
 
