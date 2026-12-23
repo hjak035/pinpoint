@@ -78,6 +78,54 @@ The site is static: any host that serves files will do.
   output directory `dist`. `_headers` sets the cache rules: the page and its data must be revalidated so a
   deploy is never hidden behind a stale copy, while the satellite tiles are cached for 30 days.
 
+## Leaderboards, groups and sharing
+
+The game itself is still static files. The boards are the one part with a server: four
+Cloudflare Pages Functions in `functions/api/`, backed by a Supabase Postgres database.
+
+**The browser never sends a score.** It sends its five pins, and `submit.js` recomputes the
+result with `game-core.js` — the very same module the page plays by, which is why the rules were
+moved out of `index.html` in the first place. A score on the board is one the server worked out.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/submit` | Scores the five pins and records the day. One entry per player per day; replaying can only improve a score, never lower it. |
+| `GET /api/board` | The day's standings: `scope=world`, `scope=country`, or `scope=group&code=…`. |
+| `GET /api/countries` | The country league, `day` or `range=all`. A country is ranked only once 3 of its players have entered (5 all-time), so one sharp-eyed person cannot carry a nation. |
+| `POST /api/group` | `create`, `join` or `leave`. A group is a six-character code you pass around — no invitations, nothing to administer. Codes skip vowels and `0/O/1/I` so they cannot spell anything or be misheard. |
+
+A player is a random id kept in `localStorage`, not an account. The country comes from
+Cloudflare's own `request.cf.country` at the edge, so no IP address is ever stored or sent on.
+What is kept is a first name, a surname, a score and a country code — nothing else.
+
+### Setting it up again from scratch
+
+1. Make a Supabase project and run `supabase-schema.sql` in its SQL editor. It creates the three
+   tables and the four functions the API calls, and turns row level security **on with no policies**.
+2. In the Cloudflare Pages project, under Settings → Variables and secrets, add
+   `SUPABASE_URL` (Text) and `SUPABASE_SERVICE_KEY` (**Secret**, the `sb_secret_…` key).
+3. Redeploy. Pages only reads environment variables at build time, so a saved variable does
+   nothing until the next build.
+
+Without those two variables every endpoint answers `503 the leaderboard is not switched on yet`
+and the game carries on without boards, which is also what the GitHub Pages copy would do if the
+API were ever unreachable.
+
+**Why RLS with no policies.** The service key bypasses row level security; the publishable key
+does not. With the tables locked and no policy granting anything, the public key can read nothing
+even if it leaks, and the browser has no reason to hold a Supabase key at all — it only ever talks
+to `/api/`. The service key lives in Cloudflare's environment and nowhere else: not in this
+repository, not in the page. Keep it that way.
+
+### Sharing
+
+WhatsApp via `wa.me`, a 1080×1920 picture drawn on a canvas for Instagram stories (Instagram
+accepts no posts from a web page, so on a phone it goes through the native share sheet and on a
+desktop it downloads), and the Web Share API or clipboard for everything else.
+
+Neither the text nor the picture names the day's places — only coloured squares, the score and the
+average miss. A shared result should not spoil the puzzle for whoever reads it.
+
 ## How the game works
 
 * **Daily set** — five places chosen from the date alone, so everyone gets the same ones:

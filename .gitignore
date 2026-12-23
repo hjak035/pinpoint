@@ -12,3 +12,11 @@ build/*.zip
 
 # Cloudflare Pages build output
 dist/
+
+# Secrets. This repository is public: nothing matching these may ever be committed.
+# The Supabase service key lives only in Cloudflare's environment, the database
+# password only on this machine.
+*password*
+*secret*
+*.env
+.env*
