@@ -175,6 +175,7 @@ h2{margin:0 0 4px;font-size:22px;line-height:1.3}
   <div class="round-info">
     <span id="round-label">Round 1/5</span>
     <span id="total-label">0 points</span>
+    <a class="over-link" id="board-link">Board</a>
     <a class="over-link" id="about-link">About</a>
   </div>
 </div>
@@ -661,15 +662,34 @@ wrap.addEventListener('pointermove', e => {
   view.y = drag.vy - (e.clientY - drag.y) * k;
   applyView();
 });
+// Double tap, or double click, zooms towards the point, the way a map is
+// expected to behave. The pin from the first tap is left where it is: the zoom
+// is centred on that same point, so it stays under the finger, and a pin is
+// provisional until the round is confirmed anyway. Zooming this way costs the
+// first tap nothing, so pinning stays instant.
+const DOUBLE_TAP_MS = 320, DOUBLE_TAP_SLOP = 32;
+let lastTap = 0, lastTapAt = null;
 function endDrag(e) {
   if (!drag) return;
   const was = moved;
   drag = null; map.classList.remove('grabbing');
-  if (was < 5) placePin(e);
+  if (was >= 5) return;
+
+  const now = performance.now();
+  if (lastTapAt && now - lastTap < DOUBLE_TAP_MS
+      && Math.abs(e.clientX - lastTapAt.x) + Math.abs(e.clientY - lastTapAt.y) < DOUBLE_TAP_SLOP) {
+    lastTap = 0; lastTapAt = null;
+    zoomAt(e.clientX, e.clientY, 1 / 1.8);
+    blip(880, .03);
+    return;
+  }
+  lastTap = now; lastTapAt = { x: e.clientX, y: e.clientY };
+  placePin(e);
 }
 wrap.addEventListener('pointerup', endDrag);
 wrap.addEventListener('pointercancel', () => { drag = null; map.classList.remove('grabbing'); });
 
+wrap.addEventListener('dblclick', e => e.preventDefault());
 wrap.addEventListener('wheel', e => {
   e.preventDefault();
   zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * 0.0016));
@@ -696,7 +716,7 @@ wrap.addEventListener('touchmove', e => {
   const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
   const mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
   if (pinch) zoomAt(mx, my, pinch / d);
-  pinch = d; drag = null;
+  pinch = d; drag = null; lastTapAt = null;
 }, { passive: false });
 wrap.addEventListener('touchend', () => { pinch = null; });
 
@@ -870,8 +890,10 @@ function drawIntro() {
       <div class="stat"><div class="v">${db.played || 0}</div><div class="l">days played</div></div>
     </div>` : ''}
     <button id="play">${G._resume ? 'Resume day' : 'Play'}</button>
+    <button class="btn-quiet" id="intro-board">Leaderboard &amp; groups</button>
     <div class="prompt-help" style="text-align:center">Puzzle #${n} &middot; ${longDate(G.date)}</div>`;
   $('play').onclick = () => { setMode('play'); blip(740); };
+  $('intro-board').onclick = openBoard;
 }
 
 /* ---------- about ---------- */
@@ -983,6 +1005,7 @@ let boardError = null;
 let myGroups = [];
 let nationRange = 'day';
 let nationData = null;
+let lastCountry = null;         // what the edge says, so the country tab has a flag
 
 const regionNames = (() => {
   try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { return null; }
@@ -1046,6 +1069,7 @@ async function loadBoard() {
     const data = await api('/api/board?' + q);
     if (want !== boardScope + ':' + (boardCode || '')) return;   // tab changed meanwhile
     boardData = data;
+    if (data.country) lastCountry = data.country;
   } catch (e) {
     boardError = e.message;
   }
@@ -1069,6 +1093,24 @@ async function loadNations() {
     nationData = { error: e.message };
   }
   if (cardMode === 'nations') renderPanel();
+}
+
+// The board is reachable at any point: before the first pin, between rounds,
+// or at the end of the day. Back goes wherever the player came from.
+let boardReturn = null;
+function openBoard() {
+  if (cardMode !== 'board' && cardMode !== 'groups' && cardMode !== 'nations' && cardMode !== 'enter') {
+    boardReturn = cardMode;
+  }
+  setMode('board');
+  loadBoard();
+  loadGroups();
+}
+function leaveBoard() {
+  const to = boardReturn || (G.done ? 'final' : 'play');
+  boardReturn = null;
+  setMode(to);
+  if (to === 'final') paintAll();
 }
 
 /* ---------- the entry form ---------- */
@@ -1106,7 +1148,7 @@ function drawEnter() {
   };
   go.onclick = send;
   $('ln').onkeydown = e => { if (e.key === 'Enter') send(); };
-  $('enter-back').onclick = () => setMode('final');
+  $('enter-back').onclick = () => { setMode('board'); loadBoard(); };
   collapsible();
 }
 
@@ -1125,7 +1167,8 @@ function boardRows(rows) {
 function drawBoard() {
   card.classList.add('scroll');
   const entry = myEntry();
-  const home = (entry && entry.country) || null;
+  const home = (entry && entry.country) || (boardData && boardData.country) || lastCountry || null;
+  const backTo = boardReturn || (G.done ? 'final' : 'play');
   let body;
   if (boardScope === 'group' && !myGroups.length) {
     body = `<div class="lb-empty">No group yet.</div>
@@ -1159,15 +1202,17 @@ function drawBoard() {
     ${body}
     ${boardData && boardData.you
       ? `<div class="lb-you">You are #${fmtNum(boardData.you.rank)} of ${fmtNum(boardData.players)} today</div>`
-      : (entry ? '' : '<div class="lb-you">You are not on today\u2019s board yet.</div>')}
-    ${entry ? '' : '<button id="go-enter">Enter the leaderboard</button>'}
+      : entry ? ''
+      : G.done ? '<div class="lb-you">You are not on today\u2019s board yet.</div>'
+      : `<div class="lb-you">Play today&rsquo;s five and you can put your score up here.</div>`}
+    ${entry || !G.done ? '' : '<button id="go-enter">Enter the leaderboard</button>'}
     <button class="btn-sub" id="go-nations">How the countries compare</button>
-    <button class="btn-quiet" id="lb-back">Back to your score</button>`;
+    <button class="btn-quiet" id="lb-back">${backTo === 'final' ? 'Back to your score'
+      : backTo === 'intro' ? 'Back to the start' : 'Back to the map'}</button>`;
 
   card.querySelectorAll('.lb-tabs button').forEach(b => {
     b.onclick = () => {
       boardScope = b.dataset.s;
-      if (boardScope === 'country' && !home) { toast('Enter the board first, so we know where you are playing from'); boardScope = 'world'; }
       boardData = null; boardError = null;
       renderPanel();
       if (boardScope !== 'group' || boardCode) loadBoard();
@@ -1178,7 +1223,7 @@ function drawBoard() {
   if ($('go-enter')) $('go-enter').onclick = () => setMode('enter');
   if ($('retry')) $('retry').onclick = () => { renderPanel(); loadBoard(); };
   $('go-nations').onclick = () => { setMode('nations'); loadNations(); };
-  $('lb-back').onclick = () => setMode('final');
+  $('lb-back').onclick = leaveBoard;
   collapsible();
 }
 
@@ -1452,6 +1497,7 @@ function startGame(saved) {
 }
 
 $('about-link').onclick = showHow;
+$('board-link').onclick = openBoard;
 $('brandlink').onclick = e => { e.preventDefault(); showHow(); };
 
 function boot() {
