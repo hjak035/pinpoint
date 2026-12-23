@@ -53,6 +53,8 @@ main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 14px 14
 #zoomctl button{width:34px;height:34px;border-radius:9px;background:#0d1a27d9;border:1px solid var(--line);
   color:var(--ink);font-size:17px;line-height:1;backdrop-filter:blur(6px);display:grid;place-items:center}
 #zoomctl button:hover{background:#17293b}
+.credit{position:absolute;left:10px;bottom:9px;font-size:10.5px;color:#ffffff6b;pointer-events:none;
+  text-shadow:0 1px 3px #000a;letter-spacing:.01em}
 .maptip{position:absolute;left:10px;top:10px;background:#0d1a27cc;border:1px solid var(--line);backdrop-filter:blur(6px);
   padding:6px 11px;border-radius:999px;font-size:12px;color:var(--ink-dim);pointer-events:none;max-width:70%}
 
@@ -138,6 +140,7 @@ main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 14px 14
     <div id="mapwrap">
       <svg id="map" aria-label="World map"></svg>
       <div class="maptip" id="maptip">Drag to pan · scroll or pinch to zoom</div>
+      <div class="credit" id="credit">Imagery: NASA Blue Marble</div>
       <div id="zoomctl">
         <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
         <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
@@ -162,16 +165,27 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const W = 1000;                 // map is 1000x1000 units, Web Mercator, lat clamped to +/-85.05
 const MAX_LAT = 85.05112878;
 const ROUNDS = 5;
-// Satellite imagery: NASA Blue Marble, shipped with the page as a small tile
-// pyramid (remote tile servers are blocked in the artifact sandbox).
-const SAT = {
-  overview: 'sat/world.jpg',
-  levels: [                                  // coarsest first; grid x grid tiles of the world square
-    { grid: 4, dir: 'sat/m', from: 330 },    // load when the view is narrower than `from` units
-    { grid: 8, dir: 'sat/f', from: 120 }
-  ]
+// Two sources of satellite imagery, both ordinary {z}/{x}/{y} web-map tiles.
+// Esri's World Imagery goes to street level but needs the network, and the
+// Claude artifact sandbox blocks remote images outright — so the NASA Blue
+// Marble tiles shipped beside this page stand in wherever Esri cannot be
+// reached. Whichever is in use, sat/0/0_0.jpg stays underneath as a backdrop.
+const SOURCES = {
+  esri: {
+    id: 'esri',
+    url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+    tilePx: 256, minZ: 2, maxZ: 17, maxTiles: 80, minViewW: 0.2,
+    credit: 'Imagery © Esri, Maxar, Earthstar Geographics'
+  },
+  local: {
+    id: 'local',
+    url: (z, x, y) => `sat/${z}/${x}_${y}.jpg`,
+    tilePx: 2048, minZ: 0, maxZ: 3, maxTiles: 16, minViewW: 33,
+    credit: 'Imagery: NASA Blue Marble'
+  }
 };
-const MIN_VIEW_W = 33;          // deepest zoom, set by how sharp the imagery is (~12 degrees)
+let source = SOURCES.local;        // start on what is certain to be there
+let MIN_VIEW_W = source.minViewW;
 const PER_ROUND = 1000;
 const CLUE_COST = 150;
 const PERFECT_KM = 25;          // inside this, full marks
@@ -346,39 +360,73 @@ function satImage(href, x, y, size) {
 // Add the detail tiles the current view needs. Coarser levels stay underneath,
 // so a tile that has not arrived yet shows the blurrier image yesterday's level
 // already painted instead of a hole.
-const MAX_TILES = 16;                // a 2048px tile costs real memory once decoded
 let tileClock = 0;
+
+// Which pyramid level matches what is on screen: one tile pixel per screen pixel.
+function levelFor(src) {
+  const px = wrap.getBoundingClientRect().width || 1000;
+  const worldPx = px * W / view.w;                 // width the whole world would need
+  const z = Math.round(Math.log2(worldPx / src.tilePx));
+  return Math.max(src.minZ, Math.min(src.maxZ, z));
+}
+
+// Add the tiles the current view needs and retire the ones we have not used for
+// longest. The level below stays on screen while the new one arrives, so zooming
+// never opens a hole.
 function updateSatTiles() {
+  if (!gSat) return;
   const r = wrap.getBoundingClientRect();
   const h = view.w / ((r.width / r.height) || 1.4);
+  const z = levelFor(source);
+  const n = 2 ** z, size = W / n;
   const live = new Set();
-  SAT.levels.forEach((lv, li) => {
-    if (view.w > lv.from) return;
-    const size = W / lv.grid;
-    const x0 = Math.max(0, Math.floor(view.x / size)), x1 = Math.min(lv.grid - 1, Math.floor((view.x + view.w) / size));
-    const y0 = Math.max(0, Math.floor(view.y / size)), y1 = Math.min(lv.grid - 1, Math.floor((view.y + h) / size));
-    for (let ty = y0; ty <= y1; ty++) {
-      for (let tx = x0; tx <= x1; tx++) {
-        const key = `${li}/${tx}/${ty}`;
-        live.add(key);
-        const have = satTiles.get(key);
-        if (have) { have.used = ++tileClock; continue; }
-        const im = satImage(`${lv.dir}/${tx}_${ty}.jpg`, tx * size, ty * size, size);
-        im.used = ++tileClock;
-        im.dataset.level = li;
-        satTiles.set(key, im);
-        gSat.appendChild(im);              // later levels land on top of earlier ones
-      }
+  const x0 = Math.max(0, Math.floor(view.x / size)), x1 = Math.min(n - 1, Math.floor((view.x + view.w) / size));
+  const y0 = Math.max(0, Math.floor(view.y / size)), y1 = Math.min(n - 1, Math.floor((view.y + h) / size));
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      const key = `${source.id}/${z}/${tx}/${ty}`;
+      live.add(key);
+      const have = satTiles.get(key);
+      if (have) { have.used = ++tileClock; continue; }
+      const im = satImage(source.url(z, tx, ty), tx * size, ty * size, size);
+      im.used = ++tileClock;
+      im.dataset.z = z;
+      satTiles.set(key, im);
+      gSat.appendChild(im);
     }
-  });
-  // drop the tiles we have not looked at for longest, never one that is on screen
-  if (satTiles.size > MAX_TILES) {
+  }
+  // keep deeper levels painted over shallower ones
+  [...gSat.children].filter(c => c.dataset.z !== undefined)
+    .sort((a, b) => a.dataset.z - b.dataset.z)
+    .forEach(c => gSat.appendChild(c));
+  if (satTiles.size > source.maxTiles) {
     [...satTiles.entries()]
       .filter(([k]) => !live.has(k))
       .sort((a, b) => a[1].used - b[1].used)
-      .slice(0, satTiles.size - MAX_TILES)
+      .slice(0, satTiles.size - source.maxTiles)
       .forEach(([k, im]) => { im.remove(); satTiles.delete(k); });
   }
+}
+
+function setSource(src) {
+  source = src;
+  MIN_VIEW_W = src.minViewW;
+  satTiles.forEach(im => im.remove());
+  satTiles.clear();
+  const c = document.getElementById('credit');
+  if (c) c.textContent = src.credit;
+  applyView();
+}
+
+// Esri is used when a probe tile actually arrives; in the artifact sandbox it
+// never will, and the shipped imagery simply stays.
+function tryRemote() {
+  const probe = new Image();
+  const done = ok => { probe.onload = probe.onerror = null; if (ok) setSource(SOURCES.esri); };
+  const timer = setTimeout(() => done(false), 5000);
+  probe.onload = () => { clearTimeout(timer); done(true); };
+  probe.onerror = () => { clearTimeout(timer); done(false); };
+  probe.src = SOURCES.esri.url(2, 2, 1);
 }
 
 function buildMap() {
@@ -389,7 +437,7 @@ function buildMap() {
   gShapes = document.createElementNS(SVG_NS, 'g');
   gMarks = document.createElementNS(SVG_NS, 'g');
 
-  const base = satImage(SAT.overview, 0, 0, W);
+  const base = satImage('sat/0/0_0.jpg', 0, 0, W);
   base.classList.add('on');                // no fade on the one that is always there
   gSat.appendChild(base);
   gWorld.appendChild(gSat);
@@ -456,7 +504,13 @@ function applyView() {
   if (gSat) updateSatTiles();
   // the coastline is a faint hint on the wide view and a crisp edge when zoomed in,
   // where the imagery itself goes soft
-  if (gShapes) gShapes.setAttribute('opacity', (0.10 + 0.32 * (1 - view.w / W)).toFixed(3));
+  if (gShapes) {
+    let op = 0.10 + 0.32 * (1 - view.w / W);
+    // the coastline is 1:50M data, good to a few km. Once Esri's imagery is
+    // sharper than that the line would just be visibly wrong, so let it go.
+    if (source.id === 'esri' && view.w < 60) op *= Math.max(0, Math.min(1, (view.w - 18) / 42));
+    gShapes.setAttribute('opacity', op.toFixed(3));
+  }
   drawMarks();
 }
 const pxToUnits = px => px * view.w / (wrap.getBoundingClientRect().width || 1);
@@ -740,7 +794,7 @@ function showStart(resume) {
       <div class="stat"><div class="v">${db.played || 0}</div><div class="l">days played</div></div>
     </div>` : ''}
     <button class="btn big" id="play">${resume ? 'Resume day →' : 'Play →'}</button>
-    <div class="foot">An English, worldwide take on the Dutch daily game Polderprikker.<br>Satellite imagery: NASA Blue Marble. Coastlines: Natural Earth.</div>
+    <div class="foot">An English, worldwide take on the Dutch daily game Polderprikker.<br>Imagery © Esri, Maxar, Earthstar Geographics; NASA Blue Marble offline.<br>Coastlines: Natural Earth.</div>
   `);
   $('play').onclick = () => { closeCard(); blip(740); };
 }
@@ -752,7 +806,7 @@ function showHow() {
     <ul class="rules">
       <li><span>1</span><div>You are given a place — a capital city or a landmark. <b>Click the map</b> where you think it is, then press <b>Confirm guess</b>.</div></li>
       <li><span>2</span><div>Scoring runs from 1,000 points for a pin within ${PERFECT_KM} km down towards 0 the further you are: about 780 at 300 km, 510 at 800 km, 190 at 2,000 km.</div></li>
-      <li><span>3</span><div>Drag to pan, scroll or pinch to zoom, <b>⤢</b> to reset the view. The map is satellite imagery: no borders, no names, no labels.</div></li>
+      <li><span>3</span><div>Drag to pan, scroll or pinch to zoom right down to street level, <b>⤢</b> to reset the view. The map is satellite imagery: no borders, no names, no labels.</div></li>
       <li><span>4</span><div>Hard places (tier 3) always show a clue. Elsewhere a clue costs ${CLUE_COST} points.</div></li>
       <li><span>5</span><div>Five new places every day, the same for everybody. Come back tomorrow to keep your streak.</div></li>
     </ul>
@@ -868,6 +922,7 @@ function startGame(saved) {
   G = game;
 
   buildMap();
+  tryRemote();
   view = defaultView();
   applyView();
   renderPanel();

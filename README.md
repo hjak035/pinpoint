@@ -13,7 +13,7 @@ https://claude.ai/artifact/5dRAGcbGexYMMn1sqwSnuy)
 | File | What it is |
 |---|---|
 | `index.html` | The whole game: projection, map interaction, scoring, daily selection, screens. No build step, no framework. |
-| `sat/` | NASA Blue Marble satellite imagery as a three-level tile pyramid, Web Mercator. `world.jpg` (2048², 400 KB) always loads; `m/` (4×4) and `f/` (8×8) tiles load only for the part of the world you zoom into. 23 MB in total, a fraction of it per visit. |
+| `sat/` | NASA Blue Marble imagery as `{z}/{x}/{y}` tiles (2048px each, levels 0–3), the fallback used when Esri cannot be reached. `0/0_0.jpg` (400 KB) is also the permanent backdrop under the live tiles. 25 MB in total, a fraction of it per visit. |
 | `coastline.js` | Coastlines only — one merged landmass, no country borders — as SVG paths in a 1000×1000 unit space (`window.COASTLINE`). Drawn faintly over the imagery so edges stay crisp when the photography goes soft. |
 | `serve.py` | The local server used for playing: static files plus a no-cache header. |
 | `places.json` | 306 places: 191 capitals + 115 landmarks, each with coordinates, difficulty tier and a clue. |
@@ -36,6 +36,26 @@ old one alone and takes the next free port.
 
 The game cannot run straight from a `file://` page: it loads `places.json`, `coastline.js` and
 the imagery tiles with `fetch()`, which browsers refuse to do for local files. Hence the small server.
+
+## The map
+
+Two sources of satellite imagery, both plain `{z}/{x}/{y}` web-map tiles, drawn by the same
+code (`updateSatTiles` in `index.html`):
+
+* **Esri World Imagery** — `server.arcgisonline.com/.../World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+  no key, the same basemap Polderprikker uses. Zooms to street level (the game stops at about
+  7 km across). Attribution is required and sits in the corner of the map.
+* **NASA Blue Marble in `sat/`** — used when Esri cannot be reached, which is the case inside the
+  Claude artifact sandbox: it blocks remote images and fetches outright. Coarser, so zoom stops
+  at about 12° across.
+
+On load the page shows the shipped overview immediately, then fires one probe tile at Esri; if it
+arrives, it switches. There is no flash of empty map either way, because `sat/0/0_0.jpg` stays
+underneath as a backdrop.
+
+The coastline is a separate vector layer, and it **fades out as you zoom past about 20° on Esri**:
+Natural Earth is 1:50M data, good to a few kilometres, so against street-level imagery the line
+would be visibly in the wrong place.
 
 ## How the game works
 
@@ -62,8 +82,8 @@ Everything is reproducible; the scripts expect the source dumps in the working d
    stitches the result; zoom 5 gives the 8,192² master. `build_sat.py` then cuts the shipping
    pyramid in `sat/`. Blue Marble is public domain; it is cloud-free and has a near-black ocean,
    which is why it beats a live true-colour layer here.
-   The deepest zoom (`MIN_VIEW_W` in `index.html`, ~12° across) is set by this imagery: zoom
-   further and it would just be upscaled.
+   The fallback's zoom limit (`SOURCES.local.minViewW` in `index.html`, ~12° across) is set by
+   this imagery: zoom further and it would just be upscaled.
 2. **Coastlines** — `conv_coast.py` turns [world-atlas](https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json)
    TopoJSON into `coastline.js`, from its merged `land` object so there are no internal
    borders: decodes arcs, projects to Web Mercator, simplifies with
@@ -93,5 +113,6 @@ Everything is reproducible; the scripts expect the source dumps in the working d
 * **Tune difficulty** — `FALLOFF`, `PERFECT_KM`, `CLUE_COST` and `TIER_PLAN` at the top of the
   script in `index.html`.
 
-Satellite imagery: NASA Blue Marble Next Generation, via NASA GIBS (public domain).
+Live imagery © Esri, Maxar, Earthstar Geographics and the GIS User Community.
+Offline imagery: NASA Blue Marble Next Generation, via NASA GIBS (public domain).
 Coastlines: Natural Earth (public domain). Geocoding: OpenStreetMap contributors (ODbL).
