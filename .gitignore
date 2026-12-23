@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+
+# Local Claude Code settings (launch.json is kept on purpose)
+.claude/settings.local.json
+
+# Source dumps the build scripts download — see README
+build/world*.json
+build/wc.json
+build/geo/
+build/*.zip

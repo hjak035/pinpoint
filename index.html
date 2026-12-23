@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pinpoint — the daily world geography game</title>
+<meta name="claude:search" content="Pinpoint is a daily world geography game. Each day it gives five places — world capitals and famous landmarks — and you click a world map to show where you think each one is, scoring up to 1000 points per round based on how close your pin lands. Hard places come with a written clue, and you can buy a clue on easier ones. It is an English-language, whole-world version of the Dutch game Polderprikker, in the spirit of GeoGuessr and Worldle, with a pannable and zoomable vector map, a shareable emoji result and a daily streak.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ocean-1:#0b1726; --ocean-2:#112637;
+  --land:#e9e2d2; --land-stroke:#a79c87;
+  --panel:#13202c; --panel-2:#182939; --line:#263c50;
+  --ink:#eef3f8; --ink-dim:#93a7bb;
+  --amber:#f4a259; --mint:#44d7a8; --red:#ef6461; --gold:#ffd166;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:var(--ocean-1); color:var(--ink);
+  font-family:'IBM Plex Sans',system-ui,-apple-system,Segoe UI,sans-serif;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
+#app{display:flex;flex-direction:column;height:100dvh;max-width:1180px;margin:0 auto}
+
+/* ---------- top bar ---------- */
+.bar{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);flex:0 0 auto}
+.brand{font-family:'Outfit',sans-serif;font-weight:700;font-size:19px;letter-spacing:.2px;display:flex;align-items:center;gap:7px}
+.brand .dot{color:var(--amber)}
+.brand small{display:block;font-weight:400;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-dim);margin-top:1px}
+.spacer{flex:1}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--ink-dim);white-space:nowrap}
+.chip b{color:var(--ink);font-variant-numeric:tabular-nums}
+.iconbtn{width:32px;height:32px;border-radius:9px;background:var(--panel);border:1px solid var(--line);display:grid;place-items:center;font-size:14px;color:var(--ink-dim)}
+.iconbtn:hover{color:var(--ink);border-color:#3a556f}
+
+/* ---------- main ---------- */
+main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 14px 14px;gap:10px}
+#mapwrap{position:relative;flex:1;min-height:0;border-radius:var(--radius);overflow:hidden;
+  background:linear-gradient(180deg,var(--ocean-2),var(--ocean-1));border:1px solid var(--line);touch-action:none}
+#map{display:block;width:100%;height:100%;cursor:crosshair}
+#map.grabbing{cursor:grabbing}
+.country{fill:var(--land);stroke:var(--land-stroke);stroke-width:.4px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.grat{stroke:#ffffff14;fill:none;stroke-width:1px;vector-effect:non-scaling-stroke}
+.grat.eq{stroke:#ffffff26}
+#zoomctl{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
+#zoomctl button{width:34px;height:34px;border-radius:9px;background:#0d1a27d9;border:1px solid var(--line);
+  color:var(--ink);font-size:17px;line-height:1;backdrop-filter:blur(6px);display:grid;place-items:center}
+#zoomctl button:hover{background:#17293b}
+.maptip{position:absolute;left:10px;top:10px;background:#0d1a27cc;border:1px solid var(--line);backdrop-filter:blur(6px);
+  padding:6px 11px;border-radius:999px;font-size:12px;color:var(--ink-dim);pointer-events:none;max-width:70%}
+
+/* ---------- prompt panel ---------- */
+#panel{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:13px 15px}
+.ask{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.asktext{min-width:0}
+.kind{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber);font-weight:600}
+.place{font-family:'Outfit',sans-serif;font-size:26px;font-weight:700;line-height:1.15;word-break:break-word}
+.clue{margin-top:9px;font-size:13.5px;color:var(--ink-dim);line-height:1.5;border-left:2px solid var(--amber);padding-left:10px}
+.clue b{color:var(--gold);font-weight:600}
+.btn{background:var(--amber);color:#1b1206;font-weight:600;padding:11px 20px;border-radius:11px;font-size:15px;white-space:nowrap}
+.btn:disabled{background:#223345;color:#61788f;cursor:not-allowed}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.btn.ghost:hover{border-color:#3a556f}
+.btn.mint{background:var(--mint);color:#06281d}
+.result{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.metric{display:flex;flex-direction:column;gap:1px}
+.metric .v{font-family:'Outfit',sans-serif;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.metric .l{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-dim)}
+.truth{font-size:13.5px;color:var(--ink-dim);line-height:1.45}
+.truth b{color:var(--ink)}
+
+/* ---------- overlay screens ---------- */
+#overlay{position:fixed;inset:0;background:#070f19e6;backdrop-filter:blur(7px);display:grid;place-items:center;padding:18px;z-index:20;overflow:auto}
+#overlay[hidden]{display:none}
+.card{background:var(--panel-2);border:1px solid var(--line);border-radius:20px;padding:26px;max-width:460px;width:100%;
+  box-shadow:0 24px 60px #0008}
+.card h1{font-family:'Outfit',sans-serif;font-size:34px;margin:0 0 4px;letter-spacing:-.4px}
+.card h1 .dot{color:var(--amber)}
+.card .tag{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-dim);margin-bottom:18px}
+.card p{font-size:14.5px;line-height:1.6;color:#c6d4e2;margin:0 0 12px}
+.rules{list-style:none;padding:0;margin:4px 0 20px;font-size:14px;color:#c6d4e2}
+.rules li{display:flex;gap:10px;padding:5px 0;line-height:1.45}
+.rules li span{color:var(--amber);flex:0 0 auto}
+.big{width:100%;text-align:center;padding:14px;font-size:16.5px}
+.scoreline{display:flex;align-items:baseline;gap:9px;font-family:'Outfit',sans-serif;margin:2px 0 14px}
+.scoreline .n{font-size:48px;font-weight:700;letter-spacing:-1px;line-height:1}
+.scoreline .d{font-size:17px;color:var(--ink-dim)}
+.rounds{margin:0 0 18px;border-top:1px solid var(--line)}
+.rrow{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line);font-size:14px}
+.rrow .sq{font-size:15px}
+.rrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rrow .km{color:var(--ink-dim);font-size:12.5px;font-variant-numeric:tabular-nums}
+.rrow .pt{font-weight:600;font-variant-numeric:tabular-nums;width:48px;text-align:right}
+.grid2{display:flex;gap:10px}
+.grid2 .btn{flex:1;text-align:center}
+.statrow{display:flex;gap:10px;margin:0 0 16px}
+.stat{flex:1;background:#0f1d2a;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat .v{font-family:'Outfit',sans-serif;font-size:21px;font-weight:700}
+.stat .l{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-dim)}
+.next{text-align:center;font-size:13px;color:var(--ink-dim);margin-top:4px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--mint);color:#06281d;font-weight:600;
+  padding:10px 18px;border-radius:999px;opacity:0;transition:.25s;pointer-events:none;z-index:40;font-size:14px}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.foot{font-size:11.5px;color:#60788f;text-align:center;margin-top:14px;line-height:1.6}
+.foot a{color:#84a0bb}
+
+@media (max-width:640px){
+  .place{font-size:21px}
+  .brand small{display:none}
+  .brand{font-size:17px}
+  .bar{padding:8px 11px;gap:8px}
+  .brand{font-size:16px}
+  main{padding:8px 10px 10px}
+  .card{padding:20px}
+  .card h1{font-size:28px}
+  .ask .btn,.result .btn{flex:1 0 100%}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="bar">
+    <div class="brand"><span class="dot">◉</span><span>Pinpoint<small>daily world geography</small></span></div>
+    <div class="spacer"></div>
+    <div class="chip">Round <b id="rndlbl">–/5</b></div>
+    <div class="chip"><b id="ptslbl">0</b> pts</div>
+    <button class="iconbtn" id="howbtn" title="How to play" aria-label="How to play">?</button>
+  </header>
+
+  <main>
+    <div id="mapwrap">
+      <svg id="map" aria-label="World map"></svg>
+      <div class="maptip" id="maptip">Drag to pan · scroll or pinch to zoom</div>
+      <div id="zoomctl">
+        <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
+        <button id="zreset" title="Reset view" aria-label="Reset view">⤢</button>
+      </div>
+    </div>
+    <section id="panel"></section>
+  </main>
+</div>
+
+<div id="overlay" hidden><div class="card" id="card"></div></div>
+<div class="toast" id="toast"></div>
+
+<script src="countries.js"></script>
+<script>
+/* ============================================================
+   Pinpoint — a daily "pin the place on the world map" game.
+   Data: places.json (306 capitals + landmarks), countries.js (world outlines).
+   ============================================================ */
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const W = 1000;                 // map is 1000x1000 units, Web Mercator, lat clamped to +/-85.05
+const MAX_LAT = 85.05112878;
+const ROUNDS = 5;
+const PER_ROUND = 1000;
+const CLUE_COST = 150;
+const PERFECT_KM = 25;          // inside this, full marks
+const FALLOFF = 1200;           // score = 1000 * e^(-km/FALLOFF)
+const EPOCH = '2024-01-01';     // puzzle #1
+const STORE = 'pinpoint.v1';
+
+/* ---------- projection ---------- */
+const toX = lon => (lon + 180) / 360 * W;
+const toY = lat => {
+  const s = Math.sin(Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) * Math.PI / 180);
+  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * W;
+};
+const toLon = x => x / W * 360 - 180;
+const toLat = y => {
+  const n = Math.PI - 2 * Math.PI * (y / W);
+  return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+};
+
+/* ---------- geo helpers ---------- */
+function haversine(a, b, c, d) {                   // km between (lat,lon) pairs
+  const R = 6371, r = Math.PI / 180;
+  const p1 = a * r, p2 = c * r, dp = (c - a) * r, dl = (d - b) * r;
+  const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+function bearingWord(a, b, c, d) {                 // compass direction from guess to answer
+  const r = Math.PI / 180;
+  const y = Math.sin((d - b) * r) * Math.cos(c * r);
+  const x = Math.cos(a * r) * Math.sin(c * r) - Math.sin(a * r) * Math.cos(c * r) * Math.cos((d - b) * r);
+  const deg = (Math.atan2(y, x) / r + 360) % 360;
+  return ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(deg / 45) % 8];
+}
+function greatCircle(a, b, c, d, n = 64) {         // array of [lat,lon] along the shortest path
+  const r = Math.PI / 180;
+  const v = (la, lo) => [Math.cos(la * r) * Math.cos(lo * r), Math.cos(la * r) * Math.sin(lo * r), Math.sin(la * r)];
+  const p = v(a, b), q = v(c, d);
+  let dot = p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  dot = Math.max(-1, Math.min(1, dot));
+  const ang = Math.acos(dot);
+  const out = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    let k1, k2;
+    if (ang < 1e-8) { k1 = 1 - t; k2 = t; }
+    else { k1 = Math.sin((1 - t) * ang) / Math.sin(ang); k2 = Math.sin(t * ang) / Math.sin(ang); }
+    const x = k1 * p[0] + k2 * q[0], y = k1 * p[1] + k2 * q[1], z = k1 * p[2] + k2 * q[2];
+    out.push([Math.atan2(z, Math.hypot(x, y)) / r, Math.atan2(y, x) / r]);
+  }
+  return out;
+}
+
+/* ---------- daily selection (same five places for everyone, every day) ---------- */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function shuffled(list, seed) {
+  const a = list.slice(), rnd = mulberry32(seed);
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function localDateKey(d = new Date()) {
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+const dayNumber = key => Math.round((Date.parse(key + 'T00:00:00Z') - Date.parse(EPOCH + 'T00:00:00Z')) / 86400000);
+
+// Each tier gets one fixed shuffled order, walked a little further every day, so a
+// place cannot come back until its whole tier has been used once — and the gap
+// between two outings of the same place is always the same.
+const TIER_PLAN = [[1, 1], [2, 2], [3, 2]];          // [tier, places per day] -> 5 a day, easy first
+const orderCache = {};
+function tierOrder(pool, tier) {
+  if (!orderCache[tier]) {
+    const bucket = pool.filter(p => p.t === tier).slice().sort((a, b) => a.n < b.n ? -1 : 1);
+    orderCache[tier] = shuffled(bucket, 1000 + tier * 7919);
+  }
+  return orderCache[tier];
+}
+function dailyPicks(pool, dayKey) {
+  const day = dayNumber(dayKey);
+  const chosen = [];
+  TIER_PLAN.forEach(([tier, count]) => {
+    const order = tierOrder(pool, tier);
+    const L = order.length;
+    const at = i => order[((i % L) + L) % L];
+    for (let slot = 0; slot < count; slot++) {
+      const base = day * count + slot;
+      let cand = at(base);
+      // never two places in one day that sit on top of each other; a stand-in is
+      // taken from far down the order so it cannot steal tomorrow's slot
+      for (let a = 1; a <= 4 && chosen.some(c => c.n === cand.n || haversine(c.la, c.lo, cand.la, cand.lo) < 200); a++) {
+        cand = at(base + a * (Math.floor(L / 3) + 1));
+      }
+      chosen.push(cand);
+    }
+  });
+  return chosen;
+}
+
+/* ---------- scoring ---------- */
+const scoreFor = km => km <= PERFECT_KM ? PER_ROUND : Math.round(PER_ROUND * Math.exp(-km / FALLOFF));
+const square = s => s >= 950 ? '🟩' : s >= 750 ? '🟢' : s >= 500 ? '🟡' : s >= 250 ? '🟠' : s > 0 ? '🔴' : '⬛';
+const fmtKm = km => km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString('en-US');
+const fmtNum = n => Math.round(n).toLocaleString('en-US');
+
+/* ============================================================
+   State
+   ============================================================ */
+let PLACES = [];
+let G = null;            // { date, picks[], round, guesses[], clue[], done }
+let view = { x: 0, y: 0, w: W };
+let pendingGuess = null; // {lat,lon}
+let revealed = false;
+let soundOn = true;
+
+const $ = id => document.getElementById(id);
+const map = $('map'), wrap = $('mapwrap'), panel = $('panel'), overlay = $('overlay'), card = $('card');
+
+/* ---------- storage ---------- */
+function load() { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }
+function save(o) { try { localStorage.setItem(STORE, JSON.stringify(o)); } catch (e) {} }
+function saveProgress() {
+  const db = load();
+  db.game = G;
+  save(db);
+}
+function finishDay() {
+  const db = load();
+  const total = G.guesses.reduce((s, g) => s + g.score, 0);
+  const hist = db.history || {};
+  if (!hist[G.date]) {
+    hist[G.date] = { total, squares: G.guesses.map(g => square(g.score)).join('') };
+    db.history = hist;
+    db.played = (db.played || 0) + 1;
+    db.best = Math.max(db.best || 0, total);
+    db.sum = (db.sum || 0) + total;
+    const y = localDateKey(new Date(Date.parse(G.date + 'T12:00:00') - 86400000));
+    db.streak = hist[y] ? (db.streak || 0) + 1 : 1;
+    db.maxStreak = Math.max(db.maxStreak || 0, db.streak);
+  }
+  db.game = G;
+  save(db);
+}
+
+/* ============================================================
+   Map rendering
+   ============================================================ */
+let gWorld, gShapes, gMarks;
+function buildMap() {
+  map.innerHTML = '';
+  gWorld = document.createElementNS(SVG_NS, 'g');
+  gShapes = document.createElementNS(SVG_NS, 'g');
+  gMarks = document.createElementNS(SVG_NS, 'g');
+
+  // graticule
+  const grat = document.createElementNS(SVG_NS, 'g');
+  for (let lon = -150; lon <= 150; lon += 30) {
+    const l = document.createElementNS(SVG_NS, 'line');
+    l.setAttribute('x1', toX(lon)); l.setAttribute('x2', toX(lon));
+    l.setAttribute('y1', 0); l.setAttribute('y2', W);
+    l.setAttribute('class', 'grat'); grat.appendChild(l);
+  }
+  [-60, -30, 0, 30, 60].forEach(lat => {
+    const l = document.createElementNS(SVG_NS, 'line');
+    l.setAttribute('x1', 0); l.setAttribute('x2', W);
+    l.setAttribute('y1', toY(lat)); l.setAttribute('y2', toY(lat));
+    l.setAttribute('class', 'grat' + (lat === 0 ? ' eq' : '')); grat.appendChild(l);
+  });
+  gWorld.appendChild(grat);
+
+  const frag = document.createDocumentFragment();
+  (window.COUNTRIES || []).forEach(c => {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', c.d);
+    p.setAttribute('class', 'country');
+    frag.appendChild(p);
+  });
+  gShapes.appendChild(frag);
+  gWorld.appendChild(gShapes);
+  gWorld.appendChild(gMarks);
+  map.appendChild(gWorld);
+}
+
+function fitWidth() {                         // smallest viewBox width that still shows the whole map
+  const r = wrap.getBoundingClientRect();
+  return Math.min(W, W * (r.width / r.height) || W);
+}
+function defaultView() {
+  // always show the whole world across: on a tall screen the map is letterboxed
+  // with ocean above and below, on a wide one it sits on the inhabited band.
+  const r = wrap.getBoundingClientRect();
+  const aspect = r.width / r.height || 1.4;
+  const band = (toY(80) + toY(-58)) / 2;            // middle of the inhabited world
+  const h = W / aspect;
+  return { x: 0, y: band - h / 2, w: W };
+}
+function clampView() {
+  const r = wrap.getBoundingClientRect();
+  const aspect = (r.width / r.height) || 1.4;
+  view.w = Math.max(W / 60, Math.min(view.w, W));
+  const h = view.w / aspect;
+  view.x = Math.max(0, Math.min(W - view.w, view.x));
+  // taller than the map? let it sit anywhere between flush-top and flush-bottom,
+  // so the inhabited band can stay in the middle with ocean above and below
+  view.y = h >= W ? Math.max(W - h, Math.min(0, view.y)) : Math.max(0, Math.min(W - h, view.y));
+}
+function applyView() {
+  clampView();
+  if (!lastSize) { const b = wrap.getBoundingClientRect(); lastSize = { w: b.width, h: b.height }; }
+  const r = wrap.getBoundingClientRect();
+  const aspect = (r.width / r.height) || 1.4;
+  map.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.w / aspect}`);
+  drawMarks();
+}
+const pxToUnits = px => px * view.w / (wrap.getBoundingClientRect().width || 1);
+
+/* ---------- markers ---------- */
+function marker(lat, lon, kind) {
+  const g = document.createElementNS(SVG_NS, 'g');
+  const x = toX(lon), y = toY(lat), s = pxToUnits(1);
+  if (kind === 'guess') {
+    const ring = document.createElementNS(SVG_NS, 'circle');
+    ring.setAttribute('cx', x); ring.setAttribute('cy', y); ring.setAttribute('r', 7 * s);
+    ring.setAttribute('fill', 'rgba(244,162,89,.25)');
+    ring.setAttribute('stroke', '#f4a259'); ring.setAttribute('stroke-width', 2 * s);
+    g.appendChild(ring);
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', 2.2 * s);
+    dot.setAttribute('fill', '#f4a259'); g.appendChild(dot);
+  } else {
+    const halo = document.createElementNS(SVG_NS, 'circle');
+    halo.setAttribute('cx', x); halo.setAttribute('cy', y); halo.setAttribute('r', 11 * s);
+    halo.setAttribute('fill', 'rgba(68,215,168,.18)'); g.appendChild(halo);
+    const star = document.createElementNS(SVG_NS, 'circle');
+    star.setAttribute('cx', x); star.setAttribute('cy', y); star.setAttribute('r', 4.5 * s);
+    star.setAttribute('fill', '#44d7a8'); star.setAttribute('stroke', '#06281d');
+    star.setAttribute('stroke-width', 1.4 * s); g.appendChild(star);
+  }
+  return g;
+}
+function pathBetween(a, b) {                   // great-circle polyline, split at the date line
+  const pts = greatCircle(a.lat, a.lon, b.lat, b.lon);
+  const runs = [[]];
+  let prevX = null;
+  pts.forEach(([la, lo]) => {
+    const x = toX(lo);
+    if (prevX !== null && Math.abs(x - prevX) > W / 2) runs.push([]);
+    runs[runs.length - 1].push([x, toY(la)]);
+    prevX = x;
+  });
+  const g = document.createElementNS(SVG_NS, 'g');
+  runs.filter(r => r.length > 1).forEach(r => {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', 'M' + r.map(q => q.join(',')).join('L'));
+    p.setAttribute('fill', 'none');
+    p.setAttribute('stroke', '#ffffff99');
+    p.setAttribute('stroke-width', pxToUnits(1.6));
+    p.setAttribute('stroke-dasharray', `${pxToUnits(5)} ${pxToUnits(4)}`);
+    g.appendChild(p);
+  });
+  return g;
+}
+function drawMarks() {
+  if (!gMarks) return;
+  gMarks.innerHTML = '';
+  const cur = G && G.guesses[G.round];
+  if (revealed && cur) {
+    const place = G.picks[G.round];
+    gMarks.appendChild(pathBetween({ lat: cur.lat, lon: cur.lon }, { lat: place.la, lon: place.lo }));
+    gMarks.appendChild(marker(cur.lat, cur.lon, 'guess'));
+    gMarks.appendChild(marker(place.la, place.lo, 'truth'));
+  } else if (pendingGuess) {
+    gMarks.appendChild(marker(pendingGuess.lat, pendingGuess.lon, 'guess'));
+  }
+}
+function zoomTo(lat, lon, w) {
+  const r = wrap.getBoundingClientRect();
+  const aspect = (r.width / r.height) || 1.4;
+  view.w = w;
+  view.x = toX(lon) - w / 2;
+  view.y = toY(lat) - (w / aspect) / 2;
+  applyView();
+}
+function framePoints(pts, pad = 1.7, minW = 60) {   // fit a set of {lat,lon} into the view
+  const xs = pts.map(p => toX(p.lon)), ys = pts.map(p => toY(p.lat));
+  const r = wrap.getBoundingClientRect(), aspect = (r.width / r.height) || 1.4;
+  const dx = Math.max(...xs) - Math.min(...xs), dy = Math.max(...ys) - Math.min(...ys);
+  view.w = Math.max(dx * pad, dy * pad * aspect, minW);
+  view.x = (Math.max(...xs) + Math.min(...xs)) / 2 - view.w / 2;
+  view.y = (Math.max(...ys) + Math.min(...ys)) / 2 - (view.w / aspect) / 2;
+  applyView();
+}
+const frameBoth = (a, b) => framePoints([a, b]);
+
+/* ---------- pan & zoom input ---------- */
+let drag = null, moved = 0;
+wrap.addEventListener('pointerdown', e => {
+  if (e.target.closest('#zoomctl')) return;
+  drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, id: e.pointerId };
+  moved = 0;
+  map.classList.add('grabbing');
+  wrap.setPointerCapture(e.pointerId);
+});
+wrap.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const r = wrap.getBoundingClientRect();
+  const k = view.w / r.width;
+  moved = Math.max(moved, Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y));
+  view.x = drag.vx - (e.clientX - drag.x) * k;
+  view.y = drag.vy - (e.clientY - drag.y) * k;
+  applyView();
+});
+function endDrag(e) {
+  if (!drag) return;
+  const was = moved;
+  drag = null; map.classList.remove('grabbing');
+  if (was < 5) placePin(e);
+}
+wrap.addEventListener('pointerup', endDrag);
+wrap.addEventListener('pointercancel', () => { drag = null; map.classList.remove('grabbing'); });
+
+wrap.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * 0.0016));
+}, { passive: false });
+
+function zoomAt(cx, cy, factor) {
+  const r = wrap.getBoundingClientRect();
+  const aspect = (r.width / r.height) || 1.4;
+  const px = (cx - r.left) / r.width, py = (cy - r.top) / r.height;
+  const ux = view.x + px * view.w, uy = view.y + py * (view.w / aspect);
+  const before = view.w;
+  view.w = Math.max(W / 60, Math.min(W, before * factor));
+  clampView();
+  view.x = ux - px * view.w;
+  view.y = uy - py * (view.w / aspect);
+  applyView();
+}
+// pinch
+let pinch = null;
+wrap.addEventListener('touchmove', e => {
+  if (e.touches.length !== 2) return;
+  e.preventDefault();
+  const [a, b] = e.touches;
+  const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2;
+  if (pinch) zoomAt(mx, my, pinch / d);
+  pinch = d; drag = null;
+}, { passive: false });
+wrap.addEventListener('touchend', () => { pinch = null; });
+
+$('zin').onclick = () => { const r = wrap.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1 / 1.8); };
+$('zout').onclick = () => { const r = wrap.getBoundingClientRect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, 1.8); };
+$('zreset').onclick = () => { view = defaultView(); applyView(); };
+let lastSize = null;
+addEventListener('resize', () => {
+  // keep whatever is in the middle of the map in the middle after a resize
+  const r = wrap.getBoundingClientRect();
+  if (lastSize && lastSize.w > 0 && lastSize.h > 0) {
+    const cx = view.x + view.w / 2, cy = view.y + (view.w / (lastSize.w / lastSize.h)) / 2;
+    const aspect = (r.width / r.height) || 1.4;
+    view.x = cx - view.w / 2;
+    view.y = cy - (view.w / aspect) / 2;
+  }
+  lastSize = { w: r.width, h: r.height };
+  applyView();
+});
+
+/* ---------- placing the pin ---------- */
+function placePin(e) {
+  if (!G || revealed || G.done) return;
+  const r = wrap.getBoundingClientRect();
+  const aspect = (r.width / r.height) || 1.4;
+  const x = view.x + ((e.clientX - r.left) / r.width) * view.w;
+  const y = view.y + ((e.clientY - r.top) / r.height) * (view.w / aspect);
+  if (x < 0 || x > W || y < 0 || y > W) return;
+  pendingGuess = { lat: toLat(y), lon: toLon(x) };
+  drawMarks();
+  renderPanel();
+  blip(660, .04);
+}
+
+/* ---------- sound ---------- */
+let actx = null;
+function blip(freq, vol = .06, dur = .12) {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'sine'; o.frequency.value = freq;
+    g.gain.value = vol;
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g).connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (err) {}
+}
+
+/* ============================================================
+   Panel (prompt / result)
+   ============================================================ */
+function renderPanel() {
+  if (!G) { panel.innerHTML = ''; return; }
+  const total = G.guesses.reduce((s, g) => s + (g ? g.score : 0), 0);
+  $('rndlbl').textContent = `${Math.min(G.round + 1, ROUNDS)}/${ROUNDS}`;
+  $('ptslbl').textContent = fmtNum(total);
+
+  const place = G.picks[G.round];
+  if (!place) { panel.innerHTML = ''; return; }
+  const guess = G.guesses[G.round];
+
+  if (revealed && guess) {
+    const dirline = guess.km <= PERFECT_KM
+      ? 'Bullseye.'
+      : `Your pin was <b>${fmtKm(guess.km)} km</b> (${fmtNum(guess.km * 0.621371)} mi) to the ${bearingWord(place.la, place.lo, guess.lat, guess.lon)} of it.`;
+    panel.innerHTML = `
+      <div class="result">
+        <div class="metric"><div class="v" style="color:var(--mint)">+${fmtNum(guess.score)}</div><div class="l">points</div></div>
+        <div class="metric"><div class="v">${fmtKm(guess.km)} km</div><div class="l">off target</div></div>
+        <div class="truth" style="flex:1;min-width:180px">
+          <b>${esc(place.n)}</b> — ${esc(place.c)}.<br>${dirline}
+        </div>
+        <button class="btn" id="nextbtn">${G.round + 1 < ROUNDS ? 'Next round →' : 'See your score →'}</button>
+      </div>`;
+    $('nextbtn').onclick = nextRound;
+    return;
+  }
+
+  const showClue = place.t === 3 || G.clue[G.round];
+  panel.innerHTML = `
+    <div class="ask">
+      <div class="asktext" style="flex:1;min-width:200px">
+        <div class="kind">${place.k === 'capital' ? 'Capital city' : 'Landmark'} · round ${G.round + 1} of ${ROUNDS}</div>
+        <div class="place">Where is ${esc(place.n)}?</div>
+        ${showClue ? `<div class="clue"><b>Clue:</b> ${esc(place.h)}</div>` : ''}
+      </div>
+      ${!showClue ? `<button class="btn ghost" id="cluebtn">Clue (−${CLUE_COST})</button>` : ''}
+      <button class="btn" id="gobtn" ${pendingGuess ? '' : 'disabled'}>${pendingGuess ? 'Confirm guess' : 'Click the map'}</button>
+    </div>`;
+  if ($('cluebtn')) $('cluebtn').onclick = () => { G.clue[G.round] = true; saveProgress(); renderPanel(); blip(520, .05); };
+  $('gobtn').onclick = confirmGuess;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function confirmGuess() {
+  if (!pendingGuess) return;
+  const place = G.picks[G.round];
+  const km = haversine(pendingGuess.lat, pendingGuess.lon, place.la, place.lo);
+  let score = scoreFor(km);
+  if (G.clue[G.round] && place.t !== 3) score = Math.max(0, score - CLUE_COST);
+  G.guesses[G.round] = { lat: pendingGuess.lat, lon: pendingGuess.lon, km, score };
+  revealed = true;
+  pendingGuess = null;
+  saveProgress();
+  frameBoth({ lat: G.guesses[G.round].lat, lon: G.guesses[G.round].lon }, { lat: place.la, lon: place.lo });
+  renderPanel();
+  blip(score >= 750 ? 880 : score >= 400 ? 600 : 320, .07, .2);
+  $('maptip').textContent = 'Green marker = the real place';
+}
+function nextRound() {
+  revealed = false;
+  if (G.round + 1 >= ROUNDS) { G.done = true; finishDay(); showEnd(); return; }
+  G.round++;
+  saveProgress();
+  view = defaultView();
+  applyView();
+  $('maptip').textContent = 'Drag to pan · scroll or pinch to zoom';
+  renderPanel();
+}
+
+/* ============================================================
+   Overlay screens
+   ============================================================ */
+function openCard(html) { card.innerHTML = html; overlay.hidden = false; }
+function closeCard() { overlay.hidden = true; }
+
+function showStart(resume) {
+  const db = load();
+  const n = dayNumber(G.date) + 1;
+  openCard(`
+    <h1><span class="dot">◉</span> Pinpoint</h1>
+    <div class="tag">Puzzle #${n} · ${new Date(G.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    <p>Five places a day, anywhere on Earth: world capitals and famous landmarks. Click the map where you think each one is.</p>
+    <ul class="rules">
+      <li><span>◉</span><div>Up to <b>1,000 points</b> a round — 5,000 for a perfect day. The closer your pin, the more you keep.</div></li>
+      <li><span>◉</span><div>Really obscure places come with a <b>free clue</b>. On the others you can buy one for ${CLUE_COST} points.</div></li>
+      <li><span>◉</span><div>Zoom in to pin precisely. Everyone in the world gets the same five places each day.</div></li>
+    </ul>
+    ${db.streak ? `<div class="statrow">
+      <div class="stat"><div class="v">${db.streak}</div><div class="l">day streak</div></div>
+      <div class="stat"><div class="v">${fmtNum(db.best || 0)}</div><div class="l">best score</div></div>
+      <div class="stat"><div class="v">${db.played || 0}</div><div class="l">days played</div></div>
+    </div>` : ''}
+    <button class="btn big" id="play">${resume ? 'Resume day →' : 'Play →'}</button>
+    <div class="foot">An English, worldwide take on the Dutch daily game Polderprikker.<br>Map data © OpenStreetMap contributors &amp; Natural Earth.</div>
+  `);
+  $('play').onclick = () => { closeCard(); blip(740); };
+}
+
+function showHow() {
+  openCard(`
+    <h1>How to play</h1>
+    <div class="tag">Pinpoint</div>
+    <ul class="rules">
+      <li><span>1</span><div>You are given a place — a capital city or a landmark. <b>Click the map</b> where you think it is, then press <b>Confirm guess</b>.</div></li>
+      <li><span>2</span><div>Scoring runs from 1,000 points for a pin within ${PERFECT_KM} km down towards 0 the further you are: about 780 at 300 km, 510 at 800 km, 190 at 2,000 km.</div></li>
+      <li><span>3</span><div>Drag to pan, scroll or pinch to zoom, <b>⤢</b> to reset the view.</div></li>
+      <li><span>4</span><div>Hard places (tier 3) always show a clue. Elsewhere a clue costs ${CLUE_COST} points.</div></li>
+      <li><span>5</span><div>Five new places every day, the same for everybody. Come back tomorrow to keep your streak.</div></li>
+    </ul>
+    <div class="grid2">
+      <button class="btn ghost" id="sndbtn">Sound: ${soundOn ? 'on' : 'off'}</button>
+      <button class="btn" id="closebtn">Back to the map</button>
+    </div>
+  `);
+  $('closebtn').onclick = closeCard;
+  $('sndbtn').onclick = () => { soundOn = !soundOn; const db = load(); db.sound = soundOn; save(db); $('sndbtn').textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); };
+}
+
+function showEnd() {
+  const db = load();
+  const total = G.guesses.reduce((s, g) => s + g.score, 0);
+  const avg = G.guesses.reduce((s, g) => s + g.km, 0) / ROUNDS;
+  const n = dayNumber(G.date) + 1;
+  const verdict = total >= 4800 ? 'Cartographer.' : total >= 4000 ? 'Excellent day.' : total >= 3000 ? 'Solid pinning.'
+    : total >= 2000 ? 'Not bad at all.' : total >= 1000 ? 'Room to roam.' : 'Ouch. Tomorrow is another world.';
+  openCard(`
+    <h1>${total === ROUNDS * PER_ROUND ? 'Perfect day!' : 'Day done'}</h1>
+    <div class="tag">Puzzle #${n} · ${verdict}</div>
+    <div class="scoreline"><span class="n">${fmtNum(total)}</span><span class="d">/ ${fmtNum(ROUNDS * PER_ROUND)} points</span></div>
+    <div class="rounds">
+      ${G.picks.map((p, i) => {
+        const g = G.guesses[i];
+        return `<div class="rrow"><span class="sq">${square(g.score)}</span>
+          <span class="nm">${esc(p.n)}<span style="color:var(--ink-dim)"> · ${esc(p.c)}</span></span>
+          <span class="km">${fmtKm(g.km)} km</span><span class="pt">${fmtNum(g.score)}</span></div>`;
+      }).join('')}
+    </div>
+    <div class="statrow">
+      <div class="stat"><div class="v">${fmtKm(avg)} km</div><div class="l">average miss</div></div>
+      <div class="stat"><div class="v">${db.streak || 1}</div><div class="l">day streak</div></div>
+      <div class="stat"><div class="v">${fmtNum(db.best || total)}</div><div class="l">best ever</div></div>
+    </div>
+    <div class="grid2">
+      <button class="btn ghost" id="review">Review map</button>
+      <button class="btn" id="share">Copy result</button>
+    </div>
+    <div class="next" id="next"></div>
+  `);
+  $('share').onclick = shareResult;
+  $('review').onclick = () => { closeCard(); reviewAll(); };
+  tickCountdown();
+}
+function tickCountdown() {
+  const el = $('next');
+  if (!el) return;
+  const t = new Date(); t.setHours(24, 0, 0, 0);
+  const ms = t - new Date();
+  const h = Math.floor(ms / 3.6e6), m = Math.floor(ms % 3.6e6 / 6e4), s = Math.floor(ms % 6e4 / 1000);
+  el.textContent = `Next five places in ${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  setTimeout(tickCountdown, 1000);
+}
+function shareResult() {
+  const total = G.guesses.reduce((s, g) => s + g.score, 0);
+  const avg = G.guesses.reduce((s, g) => s + g.km, 0) / ROUNDS;
+  const txt = `Pinpoint #${dayNumber(G.date) + 1} — ${fmtNum(total)}/5000\n`
+    + G.guesses.map(g => square(g.score)).join('')
+    + `\navg miss ${fmtKm(avg)} km`;
+  navigator.clipboard?.writeText(txt).then(() => toast('Result copied')).catch(() => {
+    openCard(`<h1>Your result</h1><div class="tag">copy it by hand</div>
+      <pre style="white-space:pre-wrap;background:#0f1d2a;border:1px solid var(--line);border-radius:12px;padding:14px;font-size:15px">${esc(txt)}</pre>
+      <button class="btn big" id="back">Back</button>`);
+    if ($('back')) $('back').onclick = showEnd;
+  });
+}
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.add('on');
+  setTimeout(() => t.classList.remove('on'), 1600);
+}
+
+/* review: show all five answers on one map */
+function reviewAll() {
+  revealed = false; pendingGuess = null;
+  const pts = [];
+  G.picks.forEach((p, i) => { pts.push({ lat: p.la, lon: p.lo }, { lat: G.guesses[i].lat, lon: G.guesses[i].lon }); });
+  framePoints(pts, 1.25, 120);
+  gMarks.innerHTML = '';
+  G.picks.forEach((p, i) => {
+    const g = G.guesses[i];
+    gMarks.appendChild(pathBetween({ lat: g.lat, lon: g.lon }, { lat: p.la, lon: p.lo }));
+    gMarks.appendChild(marker(g.lat, g.lon, 'guess'));
+    gMarks.appendChild(marker(p.la, p.lo, 'truth'));
+  });
+  $('maptip').textContent = 'All five answers — green is the real place';
+  panel.innerHTML = `<div class="result">
+    <div class="truth" style="flex:1;min-width:200px">Today's five: ${G.picks.map(p => esc(p.n)).join(' · ')}</div>
+    <button class="btn" id="back2">Back to score</button></div>`;
+  $('back2').onclick = showEnd;
+}
+
+/* ============================================================
+   Boot
+   ============================================================ */
+function startGame(saved) {
+  const today = localDateKey();
+  const db = load();
+  if (typeof db.sound === 'boolean') soundOn = db.sound;
+
+  let game = (saved && saved.date === today) ? saved : (db.game && db.game.date === today ? db.game : null);
+  const picks = dailyPicks(PLACES, today);
+  if (game) {
+    game.picks = picks;                                   // picks are derived, never trusted from storage
+    game.guesses = (game.guesses || []).slice(0, ROUNDS);
+    game.clue = game.clue || [];
+    game.round = Math.min(game.round || 0, ROUNDS - 1);
+  } else {
+    game = { date: today, picks, round: 0, guesses: [], clue: [], done: false };
+  }
+  G = game;
+
+  buildMap();
+  view = defaultView();
+  applyView();
+  renderPanel();
+
+  if (G.done && G.guesses.length === ROUNDS && G.guesses.every(Boolean)) showEnd();
+  else showStart(G.round > 0 || G.guesses.some(Boolean));
+}
+
+$('howbtn').onclick = showHow;
+overlay.addEventListener('click', e => { if (e.target === overlay && G && !G.done) closeCard(); });
+
+fetch('places.json')
+  .then(r => r.json())
+  .then(list => {
+    PLACES = list;
+    const hot = window.claude && window.claude.hot;
+    if (hot) {
+      hot.snapshot(() => ({ game: G, view, revealed, pendingGuess }));
+      if (hot.ready) {
+        hot.ready(d => {
+          startGame(d && d.game);
+          if (d && d.game && d.game.date === localDateKey()) {
+            revealed = !!d.revealed; pendingGuess = d.pendingGuess || null;
+            if (d.view) { view = d.view; }
+            if (revealed || pendingGuess) closeCard();
+            applyView(); renderPanel();
+          }
+        });
+        return;
+      }
+    }
+    startGame(null);
+  })
+  .catch(err => {
+    panel.innerHTML = `<div class="truth">Could not load the place list. Reload the page to try again.</div>`;
+  });
+</script>
+</body>
+</html>
