@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 rm -rf dist && mkdir -p dist
-cp index.html coastline.js places.json _headers dist/
+cp index.html game-core.js coastline.js places.json _headers dist/
 cp -R sat dist/
+cp -R functions dist/        # Pages looks for functions/ inside the output directory
 echo "dist: $(find dist -type f | wc -l | tr -d ' ') files, $(du -sh dist | cut -f1)"

@@ -63,6 +63,46 @@ button:hover:not(:disabled){background:#2c2c2e}
 .btn-quiet{background:none;color:#6e6e73;font-weight:500;text-decoration:underline;width:auto;
   display:block;margin:2px auto 0;padding:2px 4px;font-size:13px}
 .btn-quiet:hover:not(:disabled){background:none;color:#21468b}
+/* leaderboards, groups and sharing */
+.lb-tabs{display:flex;gap:6px;margin:12px 0 4px}
+.lb-tabs button{margin:0;flex:1;padding:9px 6px;font-size:13px;font-weight:600;border-radius:9px;
+  background:#f2f2f7;color:#3a3a3c}
+.lb-tabs button:hover:not(:disabled){background:#e6e6eb}
+.lb-tabs button.on{background:#1c1c1e;color:#fff}
+.lb-list{list-style:none;margin:10px 0 0;padding:0}
+.lb-list li{display:flex;align-items:center;gap:9px;padding:8px 4px;font-size:14px;
+  border-bottom:1px solid #f0f0f2}
+.lb-list li:last-child{border-bottom:0}
+.lb-list li.you{background:#fff8e1;border-radius:9px;border-bottom-color:transparent}
+.lb-rank{width:24px;text-align:right;color:#8e8e93;font-weight:600;font-variant-numeric:tabular-nums}
+.lb-flag{font-size:17px;line-height:1}
+.lb-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lb-sub{font-size:12px;color:#8e8e93}
+.lb-score{font-weight:700;font-variant-numeric:tabular-nums}
+.lb-empty{color:#6e6e73;font-size:14px;text-align:center;padding:18px 0}
+.lb-you{margin-top:12px;font-size:13px;color:#6e6e73;text-align:center}
+.lb-note{font-size:12.5px;line-height:1.5;color:#8e8e93;margin-top:12px}
+.lb-sep{margin-top:18px;font-size:12px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;color:#8e8e93}
+.lb-head{display:flex;align-items:center;gap:8px;margin-top:10px}
+.lb-select{margin-top:0;flex:1}
+.lb-manage{margin-top:0;flex:0 0 auto}
+.lb-small{margin-top:0;flex:0 0 auto;font-size:12px}
+.field{width:100%;margin-top:10px;padding:11px 12px;font:inherit;font-size:15px;
+  border:1px solid #d8d8dd;border-radius:10px;background:#fff;color:#1c1c1e;-webkit-appearance:none}
+.field::placeholder{color:#aeaeb2}
+.field:focus{outline:none;border-color:#21468b;box-shadow:0 0 0 3px rgba(33,70,139,.15)}
+.err{color:#b00020;font-size:13px;margin-top:10px;min-height:0}
+.err:empty{display:none}
+.share-row{display:flex;gap:8px}
+.share-row button{flex:1;padding:11px 6px;font-size:14px}
+.btn-wa{background:#1fa855}
+.btn-wa:hover:not(:disabled){background:#17934a}
+.btn-ig{background:linear-gradient(45deg,#f09433,#dc2743,#bc1888)}
+.btn-ig:hover:not(:disabled){filter:brightness(1.08)}
+.btn-grey{background:#636366}
+.btn-grey:hover:not(:disabled){background:#48484a}
+
 .btn-row{display:flex;gap:8px}
 .btn-row button{flex:1}
 
@@ -150,6 +190,14 @@ h2{margin:0 0 4px;font-size:22px;line-height:1.3}
 <div class="card" id="card"></div>
 <div class="toast" id="toast"></div>
 
+<script type="module">
+  // The rules live in game-core.js so the server can score a submitted day with
+  // the very same code. Put them on window for the classic script below.
+  import * as Core from './game-core.js';
+  Object.assign(window, Core);
+  window.__coreReady = true;
+  document.dispatchEvent(new Event('core-ready'));
+</script>
 <script src="coastline.js"></script>
 <script>
 /* ============================================================
@@ -160,7 +208,6 @@ h2{margin:0 0 4px;font-size:22px;line-height:1.3}
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const W = 1000;                 // map is 1000x1000 units, Web Mercator, lat clamped to +/-85.05
 const MAX_LAT = 85.05112878;
-const ROUNDS = 5;
 // Two sources of satellite imagery, both ordinary {z}/{x}/{y} web-map tiles.
 // Esri's World Imagery goes to street level but needs the network, and the
 // Claude artifact sandbox blocks remote images outright — so the NASA Blue
@@ -182,11 +229,6 @@ const SOURCES = {
 };
 let source = SOURCES.local;        // start on what is certain to be there
 let MIN_VIEW_W = source.minViewW;
-const PER_ROUND = 1000;
-const CLUE_COST = 150;
-const PERFECT_KM = 25;          // inside this, full marks
-const FALLOFF = 1200;           // score = 1000 * e^(-km/FALLOFF)
-const EPOCH = '2024-01-01';     // puzzle #1
 const STORE = 'pinpoint.v1';
 
 /* ---------- projection ---------- */
@@ -202,45 +244,6 @@ const toLat = y => {
 };
 
 /* ---------- geo helpers ---------- */
-function haversine(a, b, c, d) {                   // km between (lat,lon) pairs
-  const R = 6371, r = Math.PI / 180;
-  const p1 = a * r, p2 = c * r, dp = (c - a) * r, dl = (d - b) * r;
-  const h = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-// How far a pin is from the place itself. A place carries `r`, a radius in km,
-// and large ones also carry `g`: outlines as flat [lat,lon,...] rings. Anywhere
-// on Lake Baikal, or inside a city, is zero — the centre is not the answer, the
-// place is.
-function distanceTo(lat, lon, p) {
-  const d = p.g ? ringDistance(lat, lon, p.g) : haversine(lat, lon, p.la, p.lo);
-  return Math.max(0, d - (p.r || 0));
-}
-function ringDistance(lat, lon, rings) {
-  let best = Infinity;
-  for (const f of rings) {
-    const n = f.length / 2;
-    if (n > 3 && pointInRing(lat, lon, f)) return 0;
-    for (let i = 0; i < n - 1; i++)
-      best = Math.min(best, segKm(lat, lon, f[2*i], f[2*i+1], f[2*i+2], f[2*i+3]));
-  }
-  return best === Infinity ? 0 : best;
-}
-function pointInRing(y, x, f) {                    // even-odd crossing test
-  const n = f.length / 2;
-  let ins = false;
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const yi = f[2*i], xi = f[2*i+1], yj = f[2*j], xj = f[2*j+1];
-    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-12) + xi) ins = !ins;
-  }
-  return ins;
-}
-function segKm(py, px, ay, ax, by, bx) {           // point to segment, flattened locally
-  const k = Math.cos((ay + by) / 2 * Math.PI / 180);
-  const Ax = ax * k, Px = px * k, dx = bx * k - Ax, dy = by - ay;
-  const t = (dx || dy) ? Math.max(0, Math.min(1, ((Px - Ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
-  return Math.hypot(Px - (Ax + t * dx), py - (ay + t * dy)) * 111.32;
-}
 // Map units per km at a latitude: the world is W units wide, and Mercator
 // stretches everything by 1/cos(lat).
 const unitsPerKm = lat => (W / 40075) / Math.cos(Math.min(MAX_LAT, Math.abs(lat)) * Math.PI / 180);
@@ -282,64 +285,7 @@ function greatCircle(a, b, c, d, n = 64) {         // array of [lat,lon] along t
   return out;
 }
 
-/* ---------- daily selection (same five places for everyone, every day) ---------- */
-function mulberry32(a) {
-  return function () {
-    a |= 0; a = a + 0x6D2B79F5 | 0;
-    let t = Math.imul(a ^ a >>> 15, 1 | a);
-    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
-    return ((t ^ t >>> 14) >>> 0) / 4294967296;
-  };
-}
-function shuffled(list, seed) {
-  const a = list.slice(), rnd = mulberry32(seed);
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
-function localDateKey(d = new Date()) {
-  const p = n => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-const dayNumber = key => Math.round((Date.parse(key + 'T00:00:00Z') - Date.parse(EPOCH + 'T00:00:00Z')) / 86400000);
-
-// Each tier gets one fixed shuffled order, walked a little further every day, so a
-// place cannot come back until its whole tier has been used once — and the gap
-// between two outings of the same place is always the same.
-const TIER_PLAN = [[1, 1], [2, 2], [3, 2]];          // [tier, places per day] -> 5 a day, easy first
-const orderCache = {};
-function tierOrder(pool, tier) {
-  if (!orderCache[tier]) {
-    const bucket = pool.filter(p => p.t === tier).slice().sort((a, b) => a.n < b.n ? -1 : 1);
-    orderCache[tier] = shuffled(bucket, 1000 + tier * 7919);
-  }
-  return orderCache[tier];
-}
-function dailyPicks(pool, dayKey) {
-  const day = dayNumber(dayKey);
-  const chosen = [];
-  TIER_PLAN.forEach(([tier, count]) => {
-    const order = tierOrder(pool, tier);
-    const L = order.length;
-    const at = i => order[((i % L) + L) % L];
-    for (let slot = 0; slot < count; slot++) {
-      const base = day * count + slot;
-      let cand = at(base);
-      // never two places in one day that sit on top of each other; a stand-in is
-      // taken from far down the order so it cannot steal tomorrow's slot
-      for (let a = 1; a <= 4 && chosen.some(c => c.n === cand.n || haversine(c.la, c.lo, cand.la, cand.lo) < 200); a++) {
-        cand = at(base + a * (Math.floor(L / 3) + 1));
-      }
-      chosen.push(cand);
-    }
-  });
-  return chosen;
-}
-
 /* ---------- scoring ---------- */
-const scoreFor = km => km <= PERFECT_KM ? PER_ROUND : Math.round(PER_ROUND * Math.exp(-km / FALLOFF));
 const square = s => s >= 950 ? '🟩' : s >= 750 ? '🟢' : s >= 500 ? '🟡' : s >= 250 ? '🟠' : s > 0 ? '🔴' : '⬛';
 const fmtKm = km => km < 10 ? km.toFixed(1) : Math.round(km).toLocaleString('en-US');
 const fmtNum = n => Math.round(n).toLocaleString('en-US');
@@ -823,6 +769,10 @@ function renderPanel() {
   if (cardMode === 'about')  return drawAbout();
   if (cardMode === 'final')  return drawFinal(total);
   if (cardMode === 'review') return drawReview();
+  if (cardMode === 'enter')   return drawEnter();
+  if (cardMode === 'board')   return drawBoard();
+  if (cardMode === 'groups')  return drawGroups();
+  if (cardMode === 'nations') return drawNations();
   if (revealed && guess)     return drawResult(place, guess);
   drawPrompt(place);
 }
@@ -954,6 +904,7 @@ function drawAbout() {
 function showEnd() { setMode('final'); paintAll(); }
 function drawFinal(total) {
   const db = load();
+  const entry = myEntry();
   const perfect = total === ROUNDS * PER_ROUND;
   const avg = G.guesses.reduce((s, g) => s + g.km, 0) / ROUNDS;
   const verdict = total >= 4800 ? 'Cartographer.' : total >= 4000 ? 'Excellent day.' : total >= 3000 ? 'Solid pinning.'
@@ -981,10 +932,21 @@ function drawFinal(total) {
         <div class="stat"><div class="v">${db.streak || 1}</div><div class="l">day streak</div></div>
         <div class="stat"><div class="v">${fmtNum(db.best || total)}</div><div class="l">best ever</div></div>
       </div>
-      <button id="share">Share result</button>
-      <button class="btn-sub" id="review">See all five on the map</button>
+      ${entry ? `<div class="lb-you">You are #${fmtNum(entry.rank)} of ${fmtNum(entry.players)} on today&rsquo;s board</div>` : ''}
+      <button id="lb">${entry ? 'See the leaderboard' : 'Enter the leaderboard'}</button>
+      <div class="share-row">
+        <button class="btn-wa" id="wa">WhatsApp</button>
+        <button class="btn-ig" id="ig">Instagram</button>
+        <button class="btn-grey" id="share">Share</button>
+      </div>
+      <button class="btn-quiet" id="review">See all five on the map</button>
       <div class="share-status" id="next"></div>
     </div>`;
+  $('lb').onclick = () => {
+    if (myEntry()) { setMode('board'); loadBoard(); loadGroups(); } else setMode('enter');
+  };
+  $('wa').onclick = shareWhatsApp;
+  $('ig').onclick = shareInstagram;
   $('share').onclick = shareResult;
   $('review').onclick = () => { setMode('review'); paintAll(); };
   collapsible();
@@ -999,18 +961,438 @@ function tickCountdown() {
   el.textContent = `Next five places in ${h}h ${String(m).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s`;
   setTimeout(tickCountdown, 1000);
 }
-function shareResult() {
-  const total = G.guesses.reduce((s, g) => s + g.score, 0);
-  const avg = G.guesses.reduce((s, g) => s + g.km, 0) / ROUNDS;
-  const txt = `Pinpoint #${dayNumber(G.date) + 1} — ${fmtNum(total)}/5000\n`
-    + G.guesses.map(g => square(g.score)).join('')
-    + `\navg miss ${kmText(avg)} km\n${location.origin}${location.pathname}`;
-  navigator.clipboard?.writeText(txt).then(() => toast('Result copied')).catch(() => toast('Copy failed'));
-}
 function toast(msg) {
   const t = $('toast');
   t.textContent = msg; t.classList.add('on');
   setTimeout(() => t.classList.remove('on'), 1600);
+}
+
+/* ============================================================
+   Leaderboards, groups and sharing
+   ============================================================ */
+
+// The API lives with the Cloudflare copy of the site. Other copies (GitHub
+// Pages, a local server) call across to it; it allows that on purpose.
+const API_ORIGIN = 'https://pinpoint-d44.pages.dev';
+const API = location.hostname.endsWith('pages.dev') ? '' : API_ORIGIN;
+
+let boardScope = 'world';       // world | country | group
+let boardCode = null;           // which group the group tab is showing
+let boardData = null;           // the last answer, or null while loading
+let boardError = null;
+let myGroups = [];
+let nationRange = 'day';
+let nationData = null;
+
+const regionNames = (() => {
+  try { return new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { return null; }
+})();
+const countryName = c => {
+  if (!c) return 'Unknown';
+  try { return regionNames ? regionNames.of(c) : c; } catch (e) { return c; }
+};
+const flagOf = c => /^[A-Za-z]{2}$/.test(c || '')
+  ? String.fromCodePoint(...[...c.toUpperCase()].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65))
+  : '\u{1F310}';
+
+function playerId() {
+  const db = load();
+  if (!db.pid) {
+    db.pid = (crypto.randomUUID && crypto.randomUUID())
+      || (Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
+    save(db);
+  }
+  return db.pid;
+}
+const myEntry = () => (load().entries || {})[G.date] || null;
+
+async function api(path, init) {
+  const res = await fetch(API + path, init);
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* keep the status message */ }
+  if (!res.ok) throw new Error(data.error || `that did not work (${res.status})`);
+  return data;
+}
+
+async function submitScore(first, last) {
+  const out = await api('/api/submit', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      day: G.date,
+      playerId: playerId(),
+      firstName: first,
+      lastName: last,
+      guesses: G.guesses.map((g, i) => ({ lat: g.lat, lon: g.lon, clue: !!G.clue[i] }))
+    })
+  });
+  const db = load();
+  db.name = { first, last };
+  db.entries = db.entries || {};
+  db.entries[G.date] = { rank: out.rank, score: out.score, players: out.players, country: out.country };
+  save(db);
+  return out;
+}
+
+async function loadBoard() {
+  boardData = null; boardError = null;
+  const q = new URLSearchParams({ day: G.date, scope: boardScope, playerId: playerId() });
+  if (boardScope === 'group') {
+    if (!boardCode) { boardError = null; renderPanel(); return; }
+    q.set('code', boardCode);
+  }
+  const want = boardScope + ':' + (boardCode || '');
+  try {
+    const data = await api('/api/board?' + q);
+    if (want !== boardScope + ':' + (boardCode || '')) return;   // tab changed meanwhile
+    boardData = data;
+  } catch (e) {
+    boardError = e.message;
+  }
+  if (cardMode === 'board') renderPanel();
+}
+
+async function loadGroups() {
+  try {
+    const out = await api('/api/group?playerId=' + encodeURIComponent(playerId()));
+    myGroups = out.groups || [];
+    if (!boardCode && myGroups.length) boardCode = myGroups[0].code;
+  } catch (e) { /* the group tab says so itself */ }
+}
+
+async function loadNations() {
+  nationData = null;
+  const q = new URLSearchParams(nationRange === 'all' ? { range: 'all' } : { day: G.date });
+  try {
+    nationData = await api('/api/countries?' + q);
+  } catch (e) {
+    nationData = { error: e.message };
+  }
+  if (cardMode === 'nations') renderPanel();
+}
+
+/* ---------- the entry form ---------- */
+function drawEnter() {
+  const db = load();
+  const n = db.name || {};
+  card.innerHTML = `
+    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
+    <h2>Enter today's board</h2>
+    <p class="about-body">Today's score under your name, next to everyone else playing.</p>
+    <input class="field" id="fn" placeholder="First name" maxlength="24"
+           autocomplete="given-name" value="${esc(n.first || '')}">
+    <input class="field" id="ln" placeholder="Surname" maxlength="24"
+           autocomplete="family-name" value="${esc(n.last || '')}">
+    <div class="lb-note">Shown to everyone: your name, your score and the flag of the country
+      you are playing from. Nothing else is kept &mdash; no email, no address, no account.</div>
+    <div class="err" id="enter-err"></div>
+    <button id="enter-go">Put me on the board</button>
+    <button class="btn-quiet" id="enter-back">Not today</button>`;
+  const go = $('enter-go');
+  const send = async () => {
+    const first = $('fn').value.trim(), last = $('ln').value.trim();
+    const err = $('enter-err');
+    if (!first || !last) { err.textContent = 'Both a first name and a surname, please.'; return; }
+    err.textContent = ''; go.disabled = true; go.textContent = 'Sending\u2026';
+    try {
+      const out = await submitScore(first, last);
+      toast(`You are #${fmtNum(out.rank)} of ${fmtNum(out.players)} today`);
+      boardScope = 'world';
+      setMode('board'); loadBoard(); loadGroups();
+    } catch (e) {
+      err.textContent = e.message;
+      go.disabled = false; go.textContent = 'Put me on the board';
+    }
+  };
+  go.onclick = send;
+  $('ln').onkeydown = e => { if (e.key === 'Enter') send(); };
+  $('enter-back').onclick = () => setMode('final');
+  collapsible();
+}
+
+/* ---------- the boards ---------- */
+function boardRows(rows) {
+  if (!rows.length) return '<div class="lb-empty">Nobody here yet. Be the first.</div>';
+  return `<ol class="lb-list">${rows.map(r => `
+    <li class="${r.you ? 'you' : ''}">
+      <span class="lb-rank">${r.rank}</span>
+      <span class="lb-flag" title="${esc(countryName(r.country))}">${flagOf(r.country)}</span>
+      <span class="lb-name">${esc(r.first)} ${esc(r.last)}</span>
+      <span class="lb-score">${fmtNum(r.score)}</span>
+    </li>`).join('')}</ol>`;
+}
+
+function drawBoard() {
+  card.classList.add('scroll');
+  const entry = myEntry();
+  const home = (entry && entry.country) || null;
+  let body;
+  if (boardScope === 'group' && !myGroups.length) {
+    body = `<div class="lb-empty">No group yet.</div>
+      <button id="go-groups">Make one, or join with a code</button>`;
+  } else if (boardError) {
+    body = `<div class="err">${esc(boardError)}</div>
+      <button class="btn-sub" id="retry">Try again</button>`;
+  } else if (!boardData) {
+    body = '<div class="lb-empty">Loading\u2026</div>';
+  } else {
+    body = boardRows(boardData.rows);
+  }
+
+  const groupPicker = (boardScope === 'group' && myGroups.length) ? `
+    <div class="lb-head">
+      <select class="field lb-select" id="gsel">${myGroups.map(g =>
+        `<option value="${esc(g.code)}" ${g.code === boardCode ? 'selected' : ''}>${esc(g.name)} &middot; ${g.members}</option>`).join('')}</select>
+      <button class="btn-quiet lb-manage" id="go-groups">Manage</button>
+    </div>` : '';
+
+  card.innerHTML = `
+    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
+    <h2>Leaderboard</h2>
+    <div class="prompt-help" style="text-align:center">Puzzle #${dayNumber(G.date) + 1} &middot; ${longDate(G.date)}</div>
+    <div class="lb-tabs">
+      <button data-s="world" class="${boardScope === 'world' ? 'on' : ''}">World</button>
+      <button data-s="country" class="${boardScope === 'country' ? 'on' : ''}">${home ? flagOf(home) + ' ' + home : 'Country'}</button>
+      <button data-s="group" class="${boardScope === 'group' ? 'on' : ''}">Group</button>
+    </div>
+    ${groupPicker}
+    ${body}
+    ${boardData && boardData.you
+      ? `<div class="lb-you">You are #${fmtNum(boardData.you.rank)} of ${fmtNum(boardData.players)} today</div>`
+      : (entry ? '' : '<div class="lb-you">You are not on today\u2019s board yet.</div>')}
+    ${entry ? '' : '<button id="go-enter">Enter the leaderboard</button>'}
+    <button class="btn-sub" id="go-nations">How the countries compare</button>
+    <button class="btn-quiet" id="lb-back">Back to your score</button>`;
+
+  card.querySelectorAll('.lb-tabs button').forEach(b => {
+    b.onclick = () => {
+      boardScope = b.dataset.s;
+      if (boardScope === 'country' && !home) { toast('Enter the board first, so we know where you are playing from'); boardScope = 'world'; }
+      boardData = null; boardError = null;
+      renderPanel();
+      if (boardScope !== 'group' || boardCode) loadBoard();
+    };
+  });
+  if ($('gsel')) $('gsel').onchange = e => { boardCode = e.target.value; boardData = null; renderPanel(); loadBoard(); };
+  if ($('go-groups')) $('go-groups').onclick = () => setMode('groups');
+  if ($('go-enter')) $('go-enter').onclick = () => setMode('enter');
+  if ($('retry')) $('retry').onclick = () => { renderPanel(); loadBoard(); };
+  $('go-nations').onclick = () => { setMode('nations'); loadNations(); };
+  $('lb-back').onclick = () => setMode('final');
+  collapsible();
+}
+
+/* ---------- groups ---------- */
+function drawGroups() {
+  card.classList.add('scroll');
+  card.innerHTML = `
+    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
+    <h2>Family &amp; friends</h2>
+    <p class="about-body">A group is just a code you pass around. Everyone who has it
+      sees the same daily board.</p>
+    ${myGroups.length ? `<ul class="lb-list">${myGroups.map(g => `
+      <li>
+        <span class="lb-name"><strong>${esc(g.name)}</strong><br><span class="lb-sub">${esc(g.code)} &middot; ${g.members} player${g.members === 1 ? '' : 's'}</span></span>
+        <button class="btn-quiet lb-small" data-copy="${esc(g.code)}">Copy code</button>
+        <button class="btn-quiet lb-small" data-leave="${esc(g.code)}">Leave</button>
+      </li>`).join('')}</ul>` : ''}
+    <div class="lb-sep">Make a new one</div>
+    <input class="field" id="gname" placeholder="Group name" maxlength="32">
+    <button id="gcreate">Create a group</button>
+    <div class="lb-sep">Or join one</div>
+    <input class="field" id="gcode" placeholder="Six-character code" maxlength="6" style="text-transform:uppercase">
+    <button class="btn-sub" id="gjoin">Join</button>
+    <div class="err" id="gerr"></div>
+    <button class="btn-quiet" id="g-back">Back to the leaderboard</button>`;
+
+  const err = $('gerr');
+  const post = async (body, btn, busy) => {
+    err.textContent = ''; btn.disabled = true;
+    const was = btn.textContent; btn.textContent = busy;
+    try {
+      const out = await api('/api/group', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(Object.assign({ playerId: playerId() }, body))
+      });
+      await loadGroups();
+      if (out.code) boardCode = out.code;
+      boardScope = 'group'; boardData = null;
+      setMode('board'); loadBoard();
+      if (body.action === 'create') toast(`Group made. Share the code ${out.code}`);
+    } catch (e) {
+      err.textContent = e.message;
+      btn.disabled = false; btn.textContent = was;
+    }
+  };
+  $('gcreate').onclick = () => {
+    const name = $('gname').value.trim();
+    if (!name) { err.textContent = 'Give the group a name.'; return; }
+    post({ action: 'create', name }, $('gcreate'), 'Making\u2026');
+  };
+  $('gjoin').onclick = () => {
+    const code = $('gcode').value.trim().toUpperCase();
+    if (code.length !== 6) { err.textContent = 'A code is six characters.'; return; }
+    post({ action: 'join', code }, $('gjoin'), 'Joining\u2026');
+  };
+  card.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
+    navigator.clipboard?.writeText(b.dataset.copy)
+      .then(() => toast('Code copied')).catch(() => toast(b.dataset.copy));
+  });
+  card.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      await api('/api/group', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'leave', code: b.dataset.leave, playerId: playerId() })
+      });
+      if (boardCode === b.dataset.leave) boardCode = null;
+      await loadGroups();
+      if (!boardCode && myGroups.length) boardCode = myGroups[0].code;
+      renderPanel();
+    } catch (e) { err.textContent = e.message; b.disabled = false; }
+  });
+  $('g-back').onclick = () => { setMode('board'); loadBoard(); };
+  collapsible();
+}
+
+/* ---------- how the countries compare ---------- */
+function drawNations() {
+  card.classList.add('scroll');
+  let body;
+  if (!nationData) body = '<div class="lb-empty">Loading\u2026</div>';
+  else if (nationData.error) body = `<div class="err">${esc(nationData.error)}</div>`;
+  else if (!nationData.countries.length) {
+    const few = nationData.tooFew ? nationData.tooFew.length : 0;
+    body = `<div class="lb-empty">No country has ${nationData.minPlayers} players on the board yet${few ? `, though ${few} ${few === 1 ? 'has' : 'have'} made a start` : ''}.</div>`;
+  } else {
+    body = `<ol class="lb-list">${nationData.countries.map(c => `
+      <li>
+        <span class="lb-rank">${c.rank}</span>
+        <span class="lb-flag">${flagOf(c.country)}</span>
+        <span class="lb-name">${esc(countryName(c.country))}<br><span class="lb-sub">${c.players} player${c.players === 1 ? '' : 's'} &middot; ${fmtNum(c.avgKm)} km off</span></span>
+        <span class="lb-score">${fmtNum(c.avgScore)}</span>
+      </li>`).join('')}</ol>`;
+  }
+  card.innerHTML = `
+    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
+    <h2>Country league</h2>
+    <div class="prompt-help" style="text-align:center">Average score per player</div>
+    <div class="lb-tabs">
+      <button data-r="day" class="${nationRange === 'day' ? 'on' : ''}">Today</button>
+      <button data-r="all" class="${nationRange === 'all' ? 'on' : ''}">All time</button>
+    </div>
+    ${body}
+    <div class="lb-note">A country is ranked once ${nationData ? nationData.minPlayers : 3} of its players
+      have entered, so one sharp-eyed person cannot carry a nation.</div>
+    <button class="btn-quiet" id="n-back">Back to the leaderboard</button>`;
+  card.querySelectorAll('.lb-tabs button').forEach(b => b.onclick = () => {
+    nationRange = b.dataset.r; renderPanel(); loadNations();
+  });
+  $('n-back').onclick = () => { setMode('board'); loadBoard(); };
+  collapsible();
+}
+
+/* ---------- sharing ----------
+ * Never the names of today's places: a shared result should not spoil the
+ * puzzle for whoever reads it.
+ */
+const siteUrl = () => (API || location.origin + location.pathname).replace(/index\.html$/, '');
+function shareText() {
+  const total = G.guesses.reduce((s, g) => s + g.score, 0);
+  const avg = G.guesses.reduce((s, g) => s + g.km, 0) / ROUNDS;
+  const entry = myEntry();
+  return `Pinpoint #${dayNumber(G.date) + 1} \u2014 ${fmtNum(total)}/5000\n`
+    + G.guesses.map(g => square(g.score)).join('')
+    + `\naverage miss ${kmText(avg)} km`
+    + (entry ? `\n#${fmtNum(entry.rank)} of ${fmtNum(entry.players)} today` : '')
+    + `\n${siteUrl()}`;
+}
+function shareWhatsApp() {
+  window.open('https://wa.me/?text=' + encodeURIComponent(shareText()), '_blank', 'noopener');
+}
+async function shareResult() {
+  const text = shareText();
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  navigator.clipboard?.writeText(text)
+    .then(() => toast('Result copied')).catch(() => toast('Copy failed'));
+}
+
+// Instagram takes no posts from a web page, so the honest version is a picture
+// you can put straight into a story.
+const SQ_COLOURS = s => s >= 950 ? '#2e9e6b' : s >= 750 ? '#7cc474' : s >= 500 ? '#f7c948'
+  : s >= 250 ? '#f0933a' : s > 0 ? '#d9534f' : '#4a4a52';
+function roundRect(x, l, t, w, h, r) {
+  x.beginPath();
+  x.moveTo(l + r, t);
+  x.arcTo(l + w, t, l + w, t + h, r);
+  x.arcTo(l + w, t + h, l, t + h, r);
+  x.arcTo(l, t + h, l, t, r);
+  x.arcTo(l, t, l + w, t, r);
+  x.closePath();
+  x.fill();
+}
+function resultImage() {
+  const c = document.createElement('canvas');
+  c.width = 1080; c.height = 1920;
+  const x = c.getContext('2d');
+  const grad = x.createLinearGradient(0, 0, 540, 1920);
+  grad.addColorStop(0, '#0d1b35'); grad.addColorStop(1, '#21468b');
+  x.fillStyle = grad; x.fillRect(0, 0, 1080, 1920);
+
+  const total = G.guesses.reduce((s, g) => s + g.score, 0);
+  const avg = G.guesses.reduce((s, g) => s + g.km, 0) / ROUNDS;
+  const entry = myEntry();
+  const F = 'system-ui, -apple-system, Segoe UI, Helvetica, Arial, sans-serif';
+  x.textAlign = 'center';
+
+  x.fillStyle = '#fff'; x.font = `700 92px ${F}`;
+  x.fillText('Pinpoint', 540, 470);
+  x.fillStyle = 'rgba(255,255,255,.65)'; x.font = `500 40px ${F}`;
+  x.fillText(`#${dayNumber(G.date) + 1} \u00b7 ${longDate(G.date)}`, 540, 540);
+
+  x.fillStyle = '#f7c948'; x.font = `700 210px ${F}`;
+  x.fillText(fmtNum(total), 540, 860);
+  x.fillStyle = 'rgba(255,255,255,.6)'; x.font = `500 44px ${F}`;
+  x.fillText('out of 5,000', 540, 930);
+
+  const n = G.guesses.length, sq = 120, gap = 26;
+  let left = (1080 - (n * sq + (n - 1) * gap)) / 2;
+  G.guesses.forEach(g => {
+    x.fillStyle = SQ_COLOURS(g.score);
+    roundRect(x, left, 1060, sq, sq, 26);
+    left += sq + gap;
+  });
+
+  x.fillStyle = 'rgba(255,255,255,.85)'; x.font = `500 46px ${F}`;
+  x.fillText(`Average miss ${kmText(avg)} km`, 540, 1320);
+  if (entry) {
+    x.fillStyle = 'rgba(255,255,255,.65)'; x.font = `500 42px ${F}`;
+    x.fillText(`#${fmtNum(entry.rank)} of ${fmtNum(entry.players)} today`, 540, 1390);
+  }
+
+  x.fillStyle = 'rgba(255,255,255,.55)'; x.font = `500 40px ${F}`;
+  x.fillText(siteUrl().replace(/^https?:\/\//, '').replace(/\/$/, ''), 540, 1740);
+
+  return new Promise(res => c.toBlob(res, 'image/png'));
+}
+async function shareInstagram() {
+  let blob;
+  try { blob = await resultImage(); } catch (e) { blob = null; }
+  if (!blob) { toast('Could not make the picture'); return; }
+  const file = new File([blob], `pinpoint-${dayNumber(G.date) + 1}.png`, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast('Picture saved \u2014 add it to your story');
 }
 
 /* ---------- all five answers on one map ---------- */
@@ -1072,7 +1454,8 @@ function startGame(saved) {
 $('about-link').onclick = showHow;
 $('brandlink').onclick = e => { e.preventDefault(); showHow(); };
 
-fetch('places.json')
+function boot() {
+  fetch('places.json')
   .then(r => r.json())
   .then(list => {
     PLACES = list;
@@ -1098,6 +1481,9 @@ fetch('places.json')
     card.innerHTML = '<div class="result-name">Could not load the place list</div>'
       + '<div class="result-distance">Reload the page to try again.</div>';
   });
+}
+if (window.__coreReady) boot();
+else document.addEventListener('core-ready', boot);
 </script>
 </body>
 </html>
