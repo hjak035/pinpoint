@@ -13,7 +13,8 @@ https://claude.ai/artifact/5dRAGcbGexYMMn1sqwSnuy)
 | File | What it is |
 |---|---|
 | `index.html` | The whole game: projection, map interaction, scoring, daily selection, screens. No build step, no framework. |
-| `countries.js` | 241 country outlines as SVG paths, Web Mercator, in a 1000×1000 unit space (`window.COUNTRIES`). ~650 KB. |
+| `sat/` | NASA Blue Marble satellite imagery as a three-level tile pyramid, Web Mercator. `world.jpg` (2048², 400 KB) always loads; `m/` (4×4) and `f/` (8×8) tiles load only for the part of the world you zoom into. 23 MB in total, a fraction of it per visit. |
+| `coastline.js` | Coastlines only — one merged landmass, no country borders — as SVG paths in a 1000×1000 unit space (`window.COASTLINE`). Drawn faintly over the imagery so edges stay crisp when the photography goes soft. |
 | `places.json` | 306 places: 191 capitals + 115 landmarks, each with coordinates, difficulty tier and a clue. |
 
 ## Playing it on this machine
@@ -25,8 +26,8 @@ is a bookmarkable shortcut: open it and it jumps to the running game, or tells y
 By hand it is just `python3 -m http.server 8777` in this folder, then <http://localhost:8777>.
 (There is also a `.claude/launch.json` for the Claude Code browser pane.)
 
-The game cannot run straight from a `file://` page: it loads `places.json` and `countries.js`
-with `fetch()`, which browsers refuse to do for local files. Hence the small server.
+The game cannot run straight from a `file://` page: it loads `places.json`, `coastline.js` and
+the imagery tiles with `fetch()`, which browsers refuse to do for local files. Hence the small server.
 
 ## How the game works
 
@@ -47,21 +48,30 @@ with `fetch()`, which browsers refuse to do for local files. Hence the small ser
 
 Everything is reproducible; the scripts expect the source dumps in the working directory.
 
-1. **Map** — `conv50.py` turns [world-atlas](https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json)
-   TopoJSON into `countries.js`: decodes arcs, projects to Web Mercator, simplifies with
+1. **Satellite imagery** — `fetch_z6.py` pulls NASA's Blue Marble Next Generation from the
+   [GIBS](https://gibs.earthdata.nasa.gov) WMTS service, which already serves Web Mercator tiles,
+   at zoom 6 (4,096 tiles → a 16,384² world). `gibs_fetch.py` does the same for any zoom and
+   stitches the result; zoom 5 gives the 8,192² master. `build_sat.py` then cuts the shipping
+   pyramid in `sat/`. Blue Marble is public domain; it is cloud-free and has a near-black ocean,
+   which is why it beats a live true-colour layer here.
+   The deepest zoom (`MIN_VIEW_W` in `index.html`, ~12° across) is set by this imagery: zoom
+   further and it would just be upscaled.
+2. **Coastlines** — `conv_coast.py` turns [world-atlas](https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json)
+   TopoJSON into `coastline.js`, from its merged `land` object so there are no internal
+   borders: decodes arcs, projects to Web Mercator, simplifies with
    Ramer–Douglas–Peucker (ε = 0.1 units ≈ 4 km, eased off on small islands so atolls survive),
    unwraps longitudes so Russia/Fiji don't smear across the map, and closes Antarctica along
-   the bottom edge. Run: `python3 conv50.py 0.1`.
-2. **Capitals** — `caps.py` pulls every `PPLC` city out of the
+   the bottom edge.
+3. **Capitals** — `caps.py` pulls every `PPLC` city out of the
    [GeoNames](https://download.geonames.org/export/dump/cities15000.zip) `cities15000` dump;
    `build_caps.py` keeps UN members, writes the clue from
    [world-countries](https://cdn.jsdelivr.net/npm/world-countries@5.1.0/countries.json)
    (subregion, landlocked, neighbours) and sets a difficulty tier.
-3. **Landmarks** — `landmarks.tsv` (name, geocoder query, country, tier, clue) is run through
+4. **Landmarks** — `landmarks.tsv` (name, geocoder query, country, tier, clue) is run through
    Nominatim by `geocode.py` at 1 request/s; `fix.py` and `fix2.py` repair the handful that
    matched the wrong place (a street in Santiago called Ahu Tongariki, a Göreme in Bulgaria,
    a Hermitage in Pennsylvania).
-4. **Checks** — `validate.py` asserts every landmark falls inside its country's bounding box;
+5. **Checks** — `validate.py` asserts every landmark falls inside its country's bounding box;
    `islands2.py` asserts every place has land drawn under it on the generated map. The 110m
    map left 29 island places floating in empty ocean, which is why the 50m one is used.
    Tuvalu is still missing from the outlines, so Funafuti was dropped from the pool.
@@ -75,4 +85,5 @@ Everything is reproducible; the scripts expect the source dumps in the working d
 * **Tune difficulty** — `FALLOFF`, `PERFECT_KM`, `CLUE_COST` and `TIER_PLAN` at the top of the
   script in `index.html`.
 
-Map data © OpenStreetMap contributors (geocoding) and Natural Earth (outlines, public domain).
+Satellite imagery: NASA Blue Marble Next Generation, via NASA GIBS (public domain).
+Coastlines: Natural Earth (public domain). Geocoding: OpenStreetMap contributors (ODbL).

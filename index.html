@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Pinpoint — the daily world geography game</title>
-<meta name="claude:search" content="Pinpoint is a daily world geography game. Each day it gives five places — world capitals and famous landmarks — and you click a world map to show where you think each one is, scoring up to 1000 points per round based on how close your pin lands. Hard places come with a written clue, and you can buy a clue on easier ones. It is an English-language, whole-world version of the Dutch game Polderprikker, in the spirit of GeoGuessr and Worldle, with a pannable and zoomable vector map, a shareable emoji result and a daily streak.">
+<meta name="claude:search" content="Pinpoint is a daily world geography game. Each day it gives five places — world capitals and famous landmarks — and you click a satellite map of the world to show where you think each one is, scoring up to 1000 points per round based on how close your pin lands. Hard places come with a written clue, and you can buy a clue on easier ones. It is an English-language, whole-world version of the Dutch game Polderprikker, in the spirit of GeoGuessr and Worldle, with a pannable and zoomable NASA Blue Marble map that shows no country borders or labels, a shareable emoji result and a daily streak.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --ocean-1:#0b1726; --ocean-2:#112637;
-  --land:#e9e2d2; --land-stroke:#a79c87;
+  --ocean-1:#040a14; --ocean-2:#07101d;
+  --space:#02060d;
   --panel:#13202c; --panel-2:#182939; --line:#263c50;
   --ink:#eef3f8; --ink-dim:#93a7bb;
   --amber:#f4a259; --mint:#44d7a8; --red:#ef6461; --gold:#ffd166;
@@ -41,12 +41,14 @@ button{font:inherit;cursor:pointer;border:none;background:none;color:inherit}
 /* ---------- main ---------- */
 main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 14px 14px;gap:10px}
 #mapwrap{position:relative;flex:1;min-height:0;border-radius:var(--radius);overflow:hidden;
-  background:linear-gradient(180deg,var(--ocean-2),var(--ocean-1));border:1px solid var(--line);touch-action:none}
+  background:var(--space);border:1px solid var(--line);touch-action:none}
 #map{display:block;width:100%;height:100%;cursor:crosshair}
 #map.grabbing{cursor:grabbing}
-.country{fill:var(--land);stroke:var(--land-stroke);stroke-width:.4px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.grat{stroke:#ffffff14;fill:none;stroke-width:1px;vector-effect:non-scaling-stroke}
-.grat.eq{stroke:#ffffff26}
+.sat{opacity:0;transition:opacity .35s}
+.sat.on{opacity:1}
+.coast{fill:none;stroke:#eaf4ff;stroke-width:.7px;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.grat{stroke:#ffffff0f;fill:none;stroke-width:1px;vector-effect:non-scaling-stroke}
+.grat.eq{stroke:#ffffff1f}
 #zoomctl{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px}
 #zoomctl button{width:34px;height:34px;border-radius:9px;background:#0d1a27d9;border:1px solid var(--line);
   color:var(--ink);font-size:17px;line-height:1;backdrop-filter:blur(6px);display:grid;place-items:center}
@@ -149,17 +151,27 @@ main{flex:1;display:flex;flex-direction:column;min-height:0;padding:10px 14px 14
 <div id="overlay" hidden><div class="card" id="card"></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="countries.js"></script>
+<script src="coastline.js"></script>
 <script>
 /* ============================================================
    Pinpoint — a daily "pin the place on the world map" game.
-   Data: places.json (306 capitals + landmarks), countries.js (world outlines).
+   Data: places.json (306 capitals + landmarks), coastline.js (outlines), sat/ (imagery).
    ============================================================ */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const W = 1000;                 // map is 1000x1000 units, Web Mercator, lat clamped to +/-85.05
 const MAX_LAT = 85.05112878;
 const ROUNDS = 5;
+// Satellite imagery: NASA Blue Marble, shipped with the page as a small tile
+// pyramid (remote tile servers are blocked in the artifact sandbox).
+const SAT = {
+  overview: 'sat/world.jpg',
+  levels: [                                  // coarsest first; grid x grid tiles of the world square
+    { grid: 4, dir: 'sat/m', from: 330 },    // load when the view is narrower than `from` units
+    { grid: 8, dir: 'sat/f', from: 120 }
+  ]
+};
+const MIN_VIEW_W = 33;          // deepest zoom, set by how sharp the imagery is (~12 degrees)
 const PER_ROUND = 1000;
 const CLUE_COST = 150;
 const PERFECT_KM = 25;          // inside this, full marks
@@ -316,12 +328,71 @@ function finishDay() {
 /* ============================================================
    Map rendering
    ============================================================ */
-let gWorld, gShapes, gMarks;
+let gWorld, gSat, gShapes, gMarks;
+const satTiles = new Map();          // key -> <image>, so each tile is only added once
+
+function satImage(href, x, y, size) {
+  const im = document.createElementNS(SVG_NS, 'image');
+  im.setAttribute('href', href);
+  im.setAttribute('x', x); im.setAttribute('y', y);
+  im.setAttribute('width', size); im.setAttribute('height', size);
+  im.setAttribute('preserveAspectRatio', 'none');
+  im.setAttribute('class', 'sat');
+  im.addEventListener('load', () => im.classList.add('on'));
+  im.addEventListener('error', () => im.remove());
+  return im;
+}
+
+// Add the detail tiles the current view needs. Coarser levels stay underneath,
+// so a tile that has not arrived yet shows the blurrier image yesterday's level
+// already painted instead of a hole.
+const MAX_TILES = 16;                // a 2048px tile costs real memory once decoded
+let tileClock = 0;
+function updateSatTiles() {
+  const r = wrap.getBoundingClientRect();
+  const h = view.w / ((r.width / r.height) || 1.4);
+  const live = new Set();
+  SAT.levels.forEach((lv, li) => {
+    if (view.w > lv.from) return;
+    const size = W / lv.grid;
+    const x0 = Math.max(0, Math.floor(view.x / size)), x1 = Math.min(lv.grid - 1, Math.floor((view.x + view.w) / size));
+    const y0 = Math.max(0, Math.floor(view.y / size)), y1 = Math.min(lv.grid - 1, Math.floor((view.y + h) / size));
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const key = `${li}/${tx}/${ty}`;
+        live.add(key);
+        const have = satTiles.get(key);
+        if (have) { have.used = ++tileClock; continue; }
+        const im = satImage(`${lv.dir}/${tx}_${ty}.jpg`, tx * size, ty * size, size);
+        im.used = ++tileClock;
+        im.dataset.level = li;
+        satTiles.set(key, im);
+        gSat.appendChild(im);              // later levels land on top of earlier ones
+      }
+    }
+  });
+  // drop the tiles we have not looked at for longest, never one that is on screen
+  if (satTiles.size > MAX_TILES) {
+    [...satTiles.entries()]
+      .filter(([k]) => !live.has(k))
+      .sort((a, b) => a[1].used - b[1].used)
+      .slice(0, satTiles.size - MAX_TILES)
+      .forEach(([k, im]) => { im.remove(); satTiles.delete(k); });
+  }
+}
+
 function buildMap() {
   map.innerHTML = '';
+  satTiles.clear();
   gWorld = document.createElementNS(SVG_NS, 'g');
+  gSat = document.createElementNS(SVG_NS, 'g');
   gShapes = document.createElementNS(SVG_NS, 'g');
   gMarks = document.createElementNS(SVG_NS, 'g');
+
+  const base = satImage(SAT.overview, 0, 0, W);
+  base.classList.add('on');                // no fade on the one that is always there
+  gSat.appendChild(base);
+  gWorld.appendChild(gSat);
 
   // graticule
   const grat = document.createElementNS(SVG_NS, 'g');
@@ -338,12 +409,13 @@ function buildMap() {
     l.setAttribute('class', 'grat' + (lat === 0 ? ' eq' : '')); grat.appendChild(l);
   });
   gWorld.appendChild(grat);
+  grat.setAttribute('class', 'gratwrap');
 
   const frag = document.createDocumentFragment();
-  (window.COUNTRIES || []).forEach(c => {
+  (window.COASTLINE || []).forEach(c => {
     const p = document.createElementNS(SVG_NS, 'path');
     p.setAttribute('d', c.d);
-    p.setAttribute('class', 'country');
+    p.setAttribute('class', 'coast');
     frag.appendChild(p);
   });
   gShapes.appendChild(frag);
@@ -368,7 +440,7 @@ function defaultView() {
 function clampView() {
   const r = wrap.getBoundingClientRect();
   const aspect = (r.width / r.height) || 1.4;
-  view.w = Math.max(W / 60, Math.min(view.w, W));
+  view.w = Math.max(MIN_VIEW_W, Math.min(view.w, W));
   const h = view.w / aspect;
   view.x = Math.max(0, Math.min(W - view.w, view.x));
   // taller than the map? let it sit anywhere between flush-top and flush-bottom,
@@ -381,6 +453,10 @@ function applyView() {
   const r = wrap.getBoundingClientRect();
   const aspect = (r.width / r.height) || 1.4;
   map.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.w / aspect}`);
+  if (gSat) updateSatTiles();
+  // the coastline is a faint hint on the wide view and a crisp edge when zoomed in,
+  // where the imagery itself goes soft
+  if (gShapes) gShapes.setAttribute('opacity', (0.10 + 0.32 * (1 - view.w / W)).toFixed(3));
   drawMarks();
 }
 const pxToUnits = px => px * view.w / (wrap.getBoundingClientRect().width || 1);
@@ -389,23 +465,21 @@ const pxToUnits = px => px * view.w / (wrap.getBoundingClientRect().width || 1);
 function marker(lat, lon, kind) {
   const g = document.createElementNS(SVG_NS, 'g');
   const x = toX(lon), y = toY(lat), s = pxToUnits(1);
+  const circle = (r, fill, stroke, sw) => {
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', r * s);
+    c.setAttribute('fill', fill);
+    if (stroke) { c.setAttribute('stroke', stroke); c.setAttribute('stroke-width', sw * s); }
+    return c;
+  };
   if (kind === 'guess') {
-    const ring = document.createElementNS(SVG_NS, 'circle');
-    ring.setAttribute('cx', x); ring.setAttribute('cy', y); ring.setAttribute('r', 7 * s);
-    ring.setAttribute('fill', 'rgba(244,162,89,.25)');
-    ring.setAttribute('stroke', '#f4a259'); ring.setAttribute('stroke-width', 2 * s);
-    g.appendChild(ring);
-    const dot = document.createElementNS(SVG_NS, 'circle');
-    dot.setAttribute('cx', x); dot.setAttribute('cy', y); dot.setAttribute('r', 2.2 * s);
-    dot.setAttribute('fill', '#f4a259'); g.appendChild(dot);
+    g.appendChild(circle(7.5, 'rgba(244,162,89,.22)', 'rgba(0,0,0,.55)', 3.4));
+    g.appendChild(circle(7.5, 'none', '#f4a259', 2));
+    g.appendChild(circle(2.2, '#f4a259', 'rgba(0,0,0,.5)', .8));
   } else {
-    const halo = document.createElementNS(SVG_NS, 'circle');
-    halo.setAttribute('cx', x); halo.setAttribute('cy', y); halo.setAttribute('r', 11 * s);
-    halo.setAttribute('fill', 'rgba(68,215,168,.18)'); g.appendChild(halo);
-    const star = document.createElementNS(SVG_NS, 'circle');
-    star.setAttribute('cx', x); star.setAttribute('cy', y); star.setAttribute('r', 4.5 * s);
-    star.setAttribute('fill', '#44d7a8'); star.setAttribute('stroke', '#06281d');
-    star.setAttribute('stroke-width', 1.4 * s); g.appendChild(star);
+    g.appendChild(circle(12, 'rgba(68,215,168,.16)', null, 0));
+    g.appendChild(circle(5.2, 'rgba(0,0,0,.55)', null, 0));
+    g.appendChild(circle(4.6, '#ffffff', '#44d7a8', 2.2));
   }
   return g;
 }
@@ -424,10 +498,14 @@ function pathBetween(a, b) {                   // great-circle polyline, split a
     const p = document.createElementNS(SVG_NS, 'path');
     p.setAttribute('d', 'M' + r.map(q => q.join(',')).join('L'));
     p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', '#ffffff99');
+    p.setAttribute('stroke', '#ffffffcc');
     p.setAttribute('stroke-width', pxToUnits(1.6));
     p.setAttribute('stroke-dasharray', `${pxToUnits(5)} ${pxToUnits(4)}`);
-    g.appendChild(p);
+    const shadow = p.cloneNode();
+    shadow.setAttribute('stroke', 'rgba(0,0,0,.5)');
+    shadow.setAttribute('stroke-width', pxToUnits(3.4));
+    shadow.removeAttribute('stroke-dasharray');
+    g.appendChild(shadow); g.appendChild(p);
   });
   return g;
 }
@@ -501,7 +579,7 @@ function zoomAt(cx, cy, factor) {
   const px = (cx - r.left) / r.width, py = (cy - r.top) / r.height;
   const ux = view.x + px * view.w, uy = view.y + py * (view.w / aspect);
   const before = view.w;
-  view.w = Math.max(W / 60, Math.min(W, before * factor));
+  view.w = Math.max(MIN_VIEW_W, Math.min(W, before * factor));
   clampView();
   view.x = ux - px * view.w;
   view.y = uy - py * (view.w / aspect);
@@ -662,7 +740,7 @@ function showStart(resume) {
       <div class="stat"><div class="v">${db.played || 0}</div><div class="l">days played</div></div>
     </div>` : ''}
     <button class="btn big" id="play">${resume ? 'Resume day →' : 'Play →'}</button>
-    <div class="foot">An English, worldwide take on the Dutch daily game Polderprikker.<br>Map data © OpenStreetMap contributors &amp; Natural Earth.</div>
+    <div class="foot">An English, worldwide take on the Dutch daily game Polderprikker.<br>Satellite imagery: NASA Blue Marble. Coastlines: Natural Earth.</div>
   `);
   $('play').onclick = () => { closeCard(); blip(740); };
 }
@@ -674,7 +752,7 @@ function showHow() {
     <ul class="rules">
       <li><span>1</span><div>You are given a place — a capital city or a landmark. <b>Click the map</b> where you think it is, then press <b>Confirm guess</b>.</div></li>
       <li><span>2</span><div>Scoring runs from 1,000 points for a pin within ${PERFECT_KM} km down towards 0 the further you are: about 780 at 300 km, 510 at 800 km, 190 at 2,000 km.</div></li>
-      <li><span>3</span><div>Drag to pan, scroll or pinch to zoom, <b>⤢</b> to reset the view.</div></li>
+      <li><span>3</span><div>Drag to pan, scroll or pinch to zoom, <b>⤢</b> to reset the view. The map is satellite imagery: no borders, no names, no labels.</div></li>
       <li><span>4</span><div>Hard places (tier 3) always show a clue. Elsewhere a clue costs ${CLUE_COST} points.</div></li>
       <li><span>5</span><div>Five new places every day, the same for everybody. Come back tomorrow to keep your streak.</div></li>
     </ul>
