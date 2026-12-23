@@ -72,7 +72,8 @@ would be visibly in the wrong place.
 The site is static: any host that serves files will do.
 
 * **GitHub Pages** — <https://hjak035.github.io/pinpoint/>, served from `main` at the repository root.
-* **Cloudflare Pages** — `./make-dist.sh` collects only what the site needs into `dist/` (the build
+* **Cloudflare Pages** — <https://pinpoint-d44.pages.dev>, built from `main` on every push.
+  `./make-dist.sh` collects only what the site needs into `dist/` (the build
   scripts, README and local-play helpers stay out of it). In Cloudflare, build command `./make-dist.sh`,
   output directory `dist`. `_headers` sets the cache rules: the page and its data must be revalidated so a
   deploy is never hidden behind a stale copy, while the satellite tiles are cached for 30 days.
