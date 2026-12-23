@@ -3,7 +3,10 @@
 A worldwide, English version of [polderprikker.nl](https://polderprikker.nl): five places a day,
 click the world map where you think each one is, score up to 1,000 points a round.
 
-Live artifact: https://claude.ai/artifact/5dRAGcbGexYMMn1sqwSnuy
+**Play it: https://hjak035.github.io/pinpoint/**
+
+(Also published as a Claude artifact, visible to its owner only:
+https://claude.ai/artifact/5dRAGcbGexYMMn1sqwSnuy)
 
 ## Files served to the player
 
