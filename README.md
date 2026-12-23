@@ -67,6 +67,16 @@ The coastline is a separate vector layer, and it **fades out as you zoom past ab
 Natural Earth is 1:50M data, good to a few kilometres, so against street-level imagery the line
 would be visibly in the wrong place.
 
+## Hosting
+
+The site is static: any host that serves files will do.
+
+* **GitHub Pages** — <https://hjak035.github.io/pinpoint/>, served from `main` at the repository root.
+* **Cloudflare Pages** — `./make-dist.sh` collects only what the site needs into `dist/` (the build
+  scripts, README and local-play helpers stay out of it). In Cloudflare, build command `./make-dist.sh`,
+  output directory `dist`. `_headers` sets the cache rules: the page and its data must be revalidated so a
+  deploy is never hidden behind a stale copy, while the satellite tiles are cached for 30 days.
+
 ## How the game works
 
 * **Daily set** — five places chosen from the date alone, so everyone gets the same ones:

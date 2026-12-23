@@ -9,3 +9,6 @@ build/world*.json
 build/wc.json
 build/geo/
 build/*.zip
+
+# Cloudflare Pages build output
+dist/

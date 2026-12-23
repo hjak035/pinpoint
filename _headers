@@ -1,0 +1,15 @@
+# Cloudflare Pages cache rules.
+# The page and its data must be revalidated, so a deploy is never hidden behind
+# a stale copy; the satellite tiles are content that does not change, so they
+# are cached hard. A tile rebuild would need its own cache bust.
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+/places.json
+  Cache-Control: public, max-age=0, must-revalidate
+
+/coastline.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/sat/*
+  Cache-Control: public, max-age=2592000
