@@ -83,11 +83,33 @@ export async function onRequestPost({ request, env }) {
   return bad('unknown action');
 }
 
-// GET /api/group?playerId= — the groups this browser belongs to.
+// GET /api/group?playerId=  — the groups this browser belongs to.
+// GET /api/group?code=XXXXXX — what one code is, so an invitation can say the
+//                              group's name before anybody joins anything.
 export async function onRequestGet({ request, env }) {
   const sb = supabase(env);
   if (!sb) return noDb();
-  const pid = playerId(new URL(request.url).searchParams.get('playerId'));
+  const u = new URL(request.url);
+
+  const code = groupCode(u.searchParams.get('code'));
+  if (code) {
+    let found;
+    try {
+      found = await sb.select(`groups?code=eq.${encodeURIComponent(code)}&select=code,name&limit=1`);
+    } catch {
+      return bad('could not look that code up', 502);
+    }
+    if (!found || !found.length) return bad('no group with that code', 404);
+    let members = 0;
+    try {
+      const rows = await sb.select(
+        `group_members?code=eq.${encodeURIComponent(code)}&select=player_id`);
+      members = (rows || []).length;
+    } catch { /* the count is a nicety */ }
+    return json({ code: found[0].code, name: found[0].name, members });
+  }
+
+  const pid = playerId(u.searchParams.get('playerId'));
   if (!pid) return json({ groups: [] });
   try {
     return json({ groups: await sb.rpc('my_groups', { p_player: pid }) || [] });

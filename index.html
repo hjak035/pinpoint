@@ -88,6 +88,9 @@ button:hover:not(:disabled){background:#2c2c2e}
 .lb-select{margin-top:0;flex:1}
 .lb-manage{margin-top:0;flex:0 0 auto}
 .lb-small{margin-top:0;flex:0 0 auto;font-size:12px}
+.lb-list li.lb-group{display:block}
+.lb-actions{display:flex;gap:14px;margin-top:5px}
+.lb-actions button{margin-top:0;width:auto;font-size:12.5px}
 .field{width:100%;margin-top:10px;padding:11px 12px;font:inherit;font-size:15px;
   border:1px solid #d8d8dd;border-radius:10px;background:#fff;color:#1c1c1e;-webkit-appearance:none}
 .field::placeholder{color:#aeaeb2}
@@ -793,6 +796,7 @@ function renderPanel() {
   if (cardMode === 'board')   return drawBoard();
   if (cardMode === 'groups')  return drawGroups();
   if (cardMode === 'nations') return drawNations();
+  if (cardMode === 'invite')  return drawInvite();
   if (revealed && guess)     return drawResult(place, guess);
   drawPrompt(place);
 }
@@ -1095,6 +1099,80 @@ async function loadNations() {
   if (cardMode === 'nations') renderPanel();
 }
 
+/* ---------- inviting people to a group ---------- */
+// Invitations always point at the Cloudflare copy, which is the one with the API.
+const siteBase = () => (API || location.origin + location.pathname).replace(/(index\.html)?\/?$/, '');
+const inviteUrl = code => `${siteBase()}/?join=${encodeURIComponent(code)}`;
+
+// The message that lands in WhatsApp. A challenge, then the link; no mention of
+// today's places, so an invitation cannot spoil the puzzle.
+function inviteText(name, code) {
+  return `Think you know your way around the world? Take me on at Pinpoint \u2014 `
+    + `five places a day, anywhere on Earth.\n\n`
+    + `Tap here to join my group \u201c${name}\u201d:\n${inviteUrl(code)}`;
+}
+function inviteOnWhatsApp(g) {
+  window.open('https://wa.me/?text=' + encodeURIComponent(inviteText(g.name, g.code)),
+    '_blank', 'noopener');
+}
+
+// Someone arriving on an invitation link is asked, not enrolled: the link only
+// says which group, and joining is still a tap they make themselves.
+let pendingInvite = null;
+function checkInvite() {
+  const code = (new URLSearchParams(location.search).get('join') || '').toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) return;
+  history.replaceState(null, '', location.pathname);   // a reload should not ask again
+  pendingInvite = { code, loading: true };
+  setMode('invite');
+  api('/api/group?code=' + encodeURIComponent(code))
+    .then(g => {
+      // An answer without a name is no answer: say so rather than showing a
+      // card about "undefined".
+      if (!g || !g.name) throw new Error('no group with that code');
+      pendingInvite = g;
+    })
+    .catch(e => { pendingInvite = { code, error: e.message }; })
+    .then(() => { if (cardMode === 'invite') renderPanel(); });
+}
+
+function drawInvite() {
+  const inv = pendingInvite || {};
+  const body = inv.loading
+    ? '<div class="lb-empty">Looking that group up\u2026</div>'
+    : inv.error
+      ? `<div class="err">${esc(inv.error)}</div>`
+      : `<p class="about-body">You have been invited to
+           <strong>${esc(inv.name)}</strong> &mdash; ${inv.members} player${inv.members === 1 ? '' : 's'}
+           so far. Everyone in a group sees the same daily board.</p>`;
+  card.innerHTML = `
+    <button class="card-toggle" id="cardtoggle" aria-label="Collapse">${CHEV}</button>
+    <h2>Join a group?</h2>
+    ${body}
+    <div class="err" id="inv-err"></div>
+    ${inv.name ? '<button id="inv-join">Join ' + esc(inv.name) + '</button>' : ''}
+    <button class="btn-quiet" id="inv-skip">${inv.name ? 'No thanks' : 'Carry on to the game'}</button>`;
+  if ($('inv-join')) $('inv-join').onclick = async () => {
+    const b = $('inv-join'); b.disabled = true; b.textContent = 'Joining\u2026';
+    try {
+      await api('/api/group', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'join', code: inv.code, playerId: playerId() })
+      });
+      await loadGroups();
+      boardCode = inv.code; boardScope = 'group'; boardData = null;
+      toast(`You are in ${inv.name}`);
+      setMode('board'); loadBoard();
+    } catch (e) {
+      $('inv-err').textContent = e.message;
+      b.disabled = false; b.textContent = 'Join ' + inv.name;
+    }
+  };
+  $('inv-skip').onclick = () => { pendingInvite = null; setMode(G.done ? 'final' : 'intro'); };
+  collapsible();
+}
+
 // The board is reachable at any point: before the first pin, between rounds,
 // or at the end of the day. Back goes wherever the player came from.
 let boardReturn = null;
@@ -1236,10 +1314,13 @@ function drawGroups() {
     <p class="about-body">A group is just a code you pass around. Everyone who has it
       sees the same daily board.</p>
     ${myGroups.length ? `<ul class="lb-list">${myGroups.map(g => `
-      <li>
-        <span class="lb-name"><strong>${esc(g.name)}</strong><br><span class="lb-sub">${esc(g.code)} &middot; ${g.members} player${g.members === 1 ? '' : 's'}</span></span>
-        <button class="btn-quiet lb-small" data-copy="${esc(g.code)}">Copy code</button>
-        <button class="btn-quiet lb-small" data-leave="${esc(g.code)}">Leave</button>
+      <li class="lb-group">
+        <div class="lb-name"><strong>${esc(g.name)}</strong><br><span class="lb-sub">${esc(g.code)} &middot; ${g.members} player${g.members === 1 ? '' : 's'}</span></div>
+        <div class="lb-actions">
+          <button class="btn-quiet lb-small" data-wa="${esc(g.code)}">Invite on WhatsApp</button>
+          <button class="btn-quiet lb-small" data-copy="${esc(g.code)}">Copy link</button>
+          <button class="btn-quiet lb-small" data-leave="${esc(g.code)}">Leave</button>
+        </div>
       </li>`).join('')}</ul>` : ''}
     <div class="lb-sep">Make a new one</div>
     <input class="field" id="gname" placeholder="Group name" maxlength="32">
@@ -1264,7 +1345,7 @@ function drawGroups() {
       if (out.code) boardCode = out.code;
       boardScope = 'group'; boardData = null;
       setMode('board'); loadBoard();
-      if (body.action === 'create') toast(`Group made. Share the code ${out.code}`);
+      if (body.action === 'create') toast(`Group made \u2014 now invite people`);
     } catch (e) {
       err.textContent = e.message;
       btn.disabled = false; btn.textContent = was;
@@ -1280,9 +1361,13 @@ function drawGroups() {
     if (code.length !== 6) { err.textContent = 'A code is six characters.'; return; }
     post({ action: 'join', code }, $('gjoin'), 'Joining\u2026');
   };
+  card.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => {
+    const g = myGroups.find(x => x.code === b.dataset.wa);
+    if (g) inviteOnWhatsApp(g);
+  });
   card.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => {
-    navigator.clipboard?.writeText(b.dataset.copy)
-      .then(() => toast('Code copied')).catch(() => toast(b.dataset.copy));
+    navigator.clipboard?.writeText(inviteUrl(b.dataset.copy))
+      .then(() => toast('Invitation link copied')).catch(() => toast(b.dataset.copy));
   });
   card.querySelectorAll('[data-leave]').forEach(b => b.onclick = async () => {
     b.disabled = true;
@@ -1517,11 +1602,13 @@ function boot() {
             if (revealed || pendingGuess) cardMode = 'play';
             applyView(); renderPanel();
           }
+          checkInvite();
         });
         return;
       }
     }
     startGame(null);
+    checkInvite();
   })
   .catch(err => {
     card.innerHTML = '<div class="result-name">Could not load the place list</div>'
